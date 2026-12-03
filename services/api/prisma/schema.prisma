@@ -1,0 +1,12 @@
+// Efoy Pay — Prisma Schema
+// Database: TiDB Cloud (MySQL-compatible)
+// Note: In Prisma 7, the connection URL is configured in prisma7.config.ts via DATABASE_URL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
