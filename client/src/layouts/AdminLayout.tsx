@@ -200,9 +200,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col bg-[#0B2239] text-slate-100">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F59E0B] text-[#0B2239] font-extrabold shadow-xs">
-            E
-          </div>
+          <img
+            src="/efoy-logo.png"
+            alt="Efoy Pay"
+            className="h-9 w-9 shrink-0 rounded-lg object-cover shadow-xs"
+          />
           {!collapsed && (
             <div className="min-w-0">
               <p className="truncate text-sm font-bold tracking-tight text-white">

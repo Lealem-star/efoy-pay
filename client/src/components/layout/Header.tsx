@@ -60,9 +60,11 @@ export function Header({
             href="#home"
             className="flex shrink-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101D2C] rounded-lg"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-base font-extrabold text-[#F2A900]">
-              E
-            </div>
+            <img
+              src="/efoy-logo.png"
+              alt="Efoy Pay"
+              className="h-9 w-9 rounded-lg object-cover shadow-xs"
+            />
             <span className="text-base font-extrabold tracking-tight text-[#101D2C]">
               {siteConfig.brandName}
             </span>

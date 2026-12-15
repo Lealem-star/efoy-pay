@@ -24,13 +24,14 @@ class EfoyPayApp extends StatefulWidget {
   State<EfoyPayApp> createState() => _EfoyPayAppState();
 }
 
-class _EfoyPayAppState extends State<EfoyPayApp> {
+class _EfoyPayAppState extends State<EfoyPayApp> with WidgetsBindingObserver {
   late final AppController _controller;
   late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? AppController();
     if (widget.autoInitialize) {
@@ -39,7 +40,17 @@ class _EfoyPayAppState extends State<EfoyPayApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _controller.onAppBackgrounded();
+    } else if (state == AppLifecycleState.resumed) {
+      _controller.onAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_ownsController) {
       _controller.dispose();
     }

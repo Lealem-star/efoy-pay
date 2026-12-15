@@ -216,6 +216,57 @@ class _MobileSettingsScreenState extends State<MobileSettingsScreen> {
                   },
                 ),
                 const SizedBox(height: 10),
+                Material(
+                  color: EfoyColors.surfaceOf(context),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: EfoyColors.borderOf(context)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: SwitchListTile(
+                    secondary: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: brandSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.fingerprint_rounded,
+                        color: brandCol,
+                      ),
+                    ),
+                    title: Text(
+                      s.t('biometric_setting_title'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14.5,
+                        color: textCol,
+                      ),
+                    ),
+                    subtitle: Text(
+                      controller.biometricSupported
+                          ? s.t('biometric_setting_sub')
+                          : s.t('biometric_unavailable'),
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                    value: controller.biometricEnabled,
+                    onChanged: !controller.biometricSupported
+                        ? null
+                        : (val) async {
+                            final ok =
+                                await controller.setBiometricEnabled(val);
+                            if (!ok && val && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(s.t('biometric_failed')),
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                ),
+                const SizedBox(height: 10),
                 _SettingsRow(
                   icon: Icons.pin_outlined,
                   iconBg: brandSoft,

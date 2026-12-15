@@ -1,18 +1,46 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import 'session_storage.dart';
 
-/// Pure-Dart file-backed session storage (avoids Windows Developer Mode plugin symlink errors).
+/// Session storage backed by Android SharedPreferences (via native MethodChannel)
+/// on Android devices, and pure-Dart temp-file storage in tests/desktop.
 class LocalFileSessionStorage implements SessionStorage {
   LocalFileSessionStorage({String? fileName})
       : _fileName = fileName ?? 'efoy_pay_session_v1.json';
 
+  static const MethodChannel _channel = MethodChannel(
+    'com.enqopa.efoy_pay/biometric',
+  );
+  static const String _androidPrefKey = 'efoy_pay_session_store_v1';
+
   final String _fileName;
 
-  File get _file => File('${Directory.systemTemp.path}${Platform.pathSeparator}$_fileName');
+  File get _file =>
+      File('${Directory.systemTemp.path}${Platform.pathSeparator}$_fileName');
+
+  bool get _useAndroidPrefs =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<Map<String, dynamic>> _readMap() async {
+    if (_useAndroidPrefs) {
+      try {
+        final raw = await _channel.invokeMethod<String>('getPref', {
+          'key': _androidPrefKey,
+        });
+        if (raw != null && raw.trim().isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) return decoded;
+        }
+      } on MissingPluginException {
+        // Fall back to file storage in headless tests.
+      } on PlatformException {
+        // Fall back cleanly.
+      }
+    }
     try {
       if (!await _file.exists()) return {};
       final raw = await _file.readAsString();
@@ -25,8 +53,21 @@ class LocalFileSessionStorage implements SessionStorage {
   }
 
   Future<void> _writeMap(Map<String, dynamic> data) async {
+    final encoded = jsonEncode(data);
+    if (_useAndroidPrefs) {
+      try {
+        await _channel.invokeMethod<bool>('setPref', {
+          'key': _androidPrefKey,
+          'value': encoded,
+        });
+      } on MissingPluginException {
+        // Ignore in headless tests.
+      } on PlatformException {
+        // Ignore if unavailable.
+      }
+    }
     try {
-      await _file.writeAsString(jsonEncode(data), flush: true);
+      await _file.writeAsString(encoded, flush: true);
     } catch (_) {
       // Ignore storage write failures on constrained environments
     }

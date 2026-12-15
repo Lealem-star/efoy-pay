@@ -14,6 +14,7 @@ class ApiClient {
     http.Client? httpClient,
     String? baseUrl,
     this.onSessionExpired,
+    this.onTokenRefreshed,
   })  : _httpClient = httpClient ?? http.Client(),
         _baseUrl = (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), '');
 
@@ -21,6 +22,7 @@ class ApiClient {
   final http.Client _httpClient;
   final String _baseUrl;
   final void Function()? onSessionExpired;
+  final Future<void> Function(TokenPair tokens)? onTokenRefreshed;
 
   Future<TokenPair?>? _refreshInFlight;
 
@@ -208,6 +210,7 @@ class ApiClient {
         final access = payload['accessToken'] as String?;
         final refresh = payload['refreshToken'] as String?;
         if (access != null && refresh != null) {
+          final updated = (accessToken: access, refreshToken: refresh);
           await storage.writeSession(
             StoredAuthSession(
               accessToken: access,
@@ -215,7 +218,10 @@ class ApiClient {
               preferredBranchId: existing.preferredBranchId,
             ),
           );
-          return (accessToken: access, refreshToken: refresh);
+          if (onTokenRefreshed != null) {
+            await onTokenRefreshed!(updated);
+          }
+          return updated;
         }
       }
       return null;

@@ -17,9 +17,11 @@ export function Footer({ onOpenModal }: FooterProps) {
           {/* Brand Summary */}
           <div className="lg:col-span-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F2A900] text-base font-extrabold text-[#101D2C]">
-                E
-              </div>
+              <img
+                src="/efoy-logo.png"
+                alt="Efoy Pay"
+                className="h-9 w-9 rounded-lg object-cover shadow-xs"
+              />
               <span className="text-base font-extrabold tracking-tight text-white">
                 {siteConfig.brandName}
               </span>

@@ -221,6 +221,8 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             onPressed: () {
               if (widget.isPushedFromOwner) {
                 Navigator.of(context).pop();
+              } else if (controller.biometricEnabled) {
+                controller.exitToLogin();
               } else {
                 controller.logout();
               }

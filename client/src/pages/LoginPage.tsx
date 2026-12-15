@@ -48,9 +48,11 @@ export function LoginPage() {
 
         <div className="relative z-10">
           <Link to="/" className="inline-flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F2A900] text-xl font-extrabold text-[#101D2C] shadow-sm">
-              E
-            </div>
+            <img
+              src="/efoy-logo.png"
+              alt="Efoy Pay"
+              className="h-11 w-11 rounded-xl object-cover shadow-sm"
+            />
             <div>
               <p className="text-lg font-extrabold tracking-tight text-white">
                 Efoy Pay{" "}

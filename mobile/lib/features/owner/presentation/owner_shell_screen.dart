@@ -112,7 +112,11 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
               TextButton.icon(
                 onPressed: () async {
                   Navigator.of(ctx).pop();
-                  await c.logout();
+                  if (c.biometricEnabled) {
+                    await c.exitToLogin();
+                  } else {
+                    await c.logout();
+                  }
                 },
                 icon: const Icon(Icons.logout_rounded, color: EfoyColors.danger),
                 label: Text(

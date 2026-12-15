@@ -2,11 +2,14 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/auth/biometric_service.dart';
 import '../core/errors/app_exception.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/network/api_client.dart';
+import '../core/storage/biometric_storage.dart';
 import '../core/storage/session_storage.dart';
 import '../core/storage/shared_prefs_session_storage.dart';
+import '../core/utils/phone_utils.dart';
 import '../data/models/auth_models.dart';
 import '../data/models/pos_models.dart';
 import '../data/models/wallet_models.dart';
@@ -25,11 +28,17 @@ class AppController extends ChangeNotifier {
   AppController({
     SessionStorage? storage,
     ApiClient? apiClient,
-  }) : _storage = storage ?? LocalFileSessionStorage() {
+    BiometricAuthService? biometricService,
+    BiometricPreferenceStorage? biometricStorage,
+  })  : _storage = storage ?? LocalFileSessionStorage(),
+        _biometricService = biometricService ?? MethodChannelBiometricService(),
+        _biometricStorage =
+            biometricStorage ?? AndroidPrefsBiometricStorage() {
     _apiClient = apiClient ??
         ApiClient(
           storage: _storage,
           onSessionExpired: _handleSessionExpired,
+          onTokenRefreshed: _syncBiometricRefreshToken,
         );
     authRepo = AuthRepository(apiClient: _apiClient, storage: _storage);
     merchantRepo = MerchantRepository(_apiClient);
@@ -38,6 +47,8 @@ class AppController extends ChangeNotifier {
   }
 
   final SessionStorage _storage;
+  final BiometricAuthService _biometricService;
+  final BiometricPreferenceStorage _biometricStorage;
   late final ApiClient _apiClient;
   late final AuthRepository authRepo;
   late final MerchantRepository merchantRepo;
@@ -84,6 +95,46 @@ class AppController extends ChangeNotifier {
   bool _isAppLocked = false;
   bool get isAppLocked => _isAppLocked;
 
+  bool _biometricSupported = false;
+  bool get biometricSupported => _biometricSupported;
+
+  BiometricSettingsRecord _biometricSettings =
+      const BiometricSettingsRecord(enabled: false, preferredOnLogin: true);
+  bool get biometricEnabled => _biometricSettings.enabled && _biometricSupported;
+  bool get biometricPreferredOnLogin => _biometricSettings.preferredOnLogin;
+  String? get biometricAccountLabel => _biometricSettings.displayName;
+  String? get biometricMaskedIdentifier => _biometricSettings.maskedIdentifier;
+  String? get lastLoginIdentifier {
+    final saved = _biometricSettings.lastLoginIdentifier ??
+        _biometricSettings.normalizedIdentifier;
+    if (saved == null || saved.trim().isEmpty) return null;
+    final trimmed = saved.trim();
+    if (trimmed.startsWith('+251') && trimmed.length == 13) {
+      return trimmed.substring(4);
+    }
+    return trimmed;
+  }
+  bool get canLoginWithBiometric =>
+      _biometricSupported &&
+      _biometricSettings.enabled &&
+      (_biometricSettings.savedRefreshToken?.isNotEmpty ?? false);
+
+  bool matchesBiometricAccount(String rawIdentifier) {
+    if (!canLoginWithBiometric) return false;
+    final enrolled = _biometricSettings.normalizedIdentifier;
+    if (enrolled == null || enrolled.isEmpty) return true;
+    final trimmed = rawIdentifier.trim();
+    if (trimmed.contains('@')) {
+      return trimmed.toLowerCase() == enrolled.toLowerCase();
+    }
+    final norm = PhoneUtils.normalizeEthiopian(trimmed);
+    return norm != null && norm == enrolled;
+  }
+
+  bool _isBiometricPromptActive = false;
+  bool get isBiometricPromptActive => _isBiometricPromptActive;
+  DateTime? _backgroundedAt;
+
   List<StaffMember> _staffMembers = const [];
   List<StaffMember> get staffMembers => _staffMembers;
 
@@ -122,6 +173,9 @@ class AppController extends ChangeNotifier {
       _language = savedLang!;
     }
 
+    _biometricSupported = await _biometricService.isSupported();
+    _biometricSettings = await _biometricStorage.readSettings();
+
     final session = await _storage.readSession();
     if (session == null || session.accessToken.isEmpty) {
       _authStatus = AuthStatus.unauthenticated;
@@ -132,6 +186,16 @@ class AppController extends ChangeNotifier {
     try {
       await _loadAuthenticatedSession();
       _authStatus = AuthStatus.authenticated;
+      if (_biometricSupported &&
+          _biometricSettings.preferredOnLogin &&
+          !_biometricSettings.enabled &&
+          _user != null &&
+          session.refreshToken.isNotEmpty) {
+        await _saveBiometricEnrollment(_user!, session.refreshToken);
+      }
+      if (_biometricSupported && _biometricSettings.enabled) {
+        _isAppLocked = true;
+      }
     } catch (_) {
       await _storage.clearSession();
       _authStatus = AuthStatus.unauthenticated;
@@ -183,14 +247,190 @@ class AppController extends ChangeNotifier {
         code: 'VALIDATION_ERROR',
       );
     }
-    await authRepo.login(identifier: identifier, secret: secret);
+    final loginRes = await authRepo.login(identifier: identifier, secret: secret);
+    if (_biometricSettings.enabled) {
+      await _saveBiometricEnrollment(loginRes.user, loginRes.refreshToken);
+    }
     _isAppLocked = false;
     notifyListeners();
+  }
+
+  /// Unlocks a locked active session using device-native fingerprint/biometric verification,
+  /// followed by server session validation.
+  Future<bool> unlockWithBiometric() async {
+    if (_authStatus != AuthStatus.authenticated || !_biometricSupported) {
+      return false;
+    }
+    final ok = await _promptBiometric(
+      title: strings.t('biometric_unlock_title'),
+      subtitle: strings.t('biometric_unlock_sub'),
+      negativeButtonText: strings.t('biometric_use_secret'),
+    );
+    if (!ok) return false;
+
+    await authRepo.getMe();
+    _isAppLocked = false;
+    notifyListeners();
+    return true;
+  }
+
+  /// Authenticates from the Login screen via device-native biometrics using the
+  /// stored refresh token (rotated server-side via POST /auth/refresh).
+  Future<bool> loginWithBiometric() async {
+    if (!canLoginWithBiometric) return false;
+    final storedToken = _biometricSettings.savedRefreshToken!;
+    final ok = await _promptBiometric(
+      title: strings.t('biometric_login_btn'),
+      subtitle: strings.t('biometric_unlock_sub'),
+      negativeButtonText: strings.t('biometric_use_secret'),
+    );
+    if (!ok) return false;
+
+    try {
+      final rotatedRefresh = await authRepo.refreshWithToken(
+        storedToken,
+        preferredBranchId: _biometricSettings.preferredBranchId,
+      );
+      await _loadAuthenticatedSession();
+      if (_user != null) {
+        await _saveBiometricEnrollment(_user!, rotatedRefresh);
+      }
+      _authStatus = AuthStatus.authenticated;
+      _isAppLocked = false;
+      notifyListeners();
+      return true;
+    } catch (err) {
+      if (err is ApiException && (err.statusCode == 401 || err.statusCode == 403)) {
+        await _biometricStorage.clearEnrollment();
+        _biometricSettings = await _biometricStorage.readSettings();
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> setBiometricEnabled(bool enabled) async {
+    if (enabled && !_biometricSupported) {
+      return false;
+    }
+    if (enabled) {
+      final verified = await _promptBiometric(
+        title: strings.t('biometric_setting_title'),
+        subtitle: strings.t('biometric_setting_sub'),
+        negativeButtonText: strings.t('cancel'),
+      );
+      if (!verified) return false;
+
+      final session = await _storage.readSession();
+      if (_user != null && session != null && session.refreshToken.isNotEmpty) {
+        await _saveBiometricEnrollment(_user!, session.refreshToken);
+      } else {
+        _biometricSettings = _biometricSettings.copyWith(
+          enabled: true,
+          preferredOnLogin: true,
+        );
+        await _biometricStorage.writeSettings(_biometricSettings);
+      }
+    } else {
+      await _biometricStorage.writeSettings(
+        BiometricSettingsRecord(
+          enabled: false,
+          preferredOnLogin: false,
+        ),
+      );
+      _biometricSettings = await _biometricStorage.readSettings();
+    }
+    notifyListeners();
+    return true;
+  }
+
+  void onAppBackgrounded() {
+    if (_isBiometricPromptActive) return;
+    _backgroundedAt = DateTime.now();
+  }
+
+  void onAppResumed() {
+    final pausedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    if (pausedAt == null || _isBiometricPromptActive) return;
+    if (_authStatus == AuthStatus.authenticated &&
+        biometricEnabled &&
+        DateTime.now().difference(pausedAt) >= const Duration(seconds: 15)) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> _promptBiometric({
+    required String title,
+    required String subtitle,
+    required String negativeButtonText,
+  }) async {
+    _isBiometricPromptActive = true;
+    try {
+      return await _biometricService.authenticate(
+        title: title,
+        subtitle: subtitle,
+        negativeButtonText: negativeButtonText,
+      );
+    } finally {
+      _isBiometricPromptActive = false;
+    }
+  }
+
+  Future<void> _saveBiometricEnrollment(
+    UserProfile user,
+    String refreshToken,
+  ) async {
+    final rawIdentifier = (user.phone != null && user.phone!.isNotEmpty)
+        ? user.phone!
+        : (user.email ?? '');
+    final normalized = rawIdentifier.contains('@')
+        ? rawIdentifier.trim().toLowerCase()
+        : (PhoneUtils.normalizeEthiopian(rawIdentifier) ?? rawIdentifier.trim());
+    final masked = rawIdentifier.contains('@')
+        ? rawIdentifier
+        : PhoneUtils.maskEthiopian(rawIdentifier);
+    _biometricSettings = BiometricSettingsRecord(
+      enabled: true,
+      preferredOnLogin: true,
+      lastLoginIdentifier: normalized,
+      normalizedIdentifier: normalized,
+      maskedIdentifier: masked,
+      displayName: user.fullName,
+      savedRefreshToken: refreshToken,
+      preferredBranchId: _selectedBranch?.id,
+    );
+    await _biometricStorage.writeSettings(_biometricSettings);
+  }
+
+  Future<void> _rememberLastIdentifier(String rawIdentifier, UserProfile? user) async {
+    final raw = (user?.phone != null && user!.phone!.isNotEmpty)
+        ? user.phone!
+        : (user?.email?.isNotEmpty == true ? user!.email! : rawIdentifier.trim());
+    if (raw.isEmpty) return;
+    final normalized = raw.contains('@')
+        ? raw.toLowerCase()
+        : (PhoneUtils.normalizeEthiopian(raw) ?? raw);
+    _biometricSettings = _biometricSettings.copyWith(
+      lastLoginIdentifier: normalized,
+    );
+    await _biometricStorage.writeSettings(_biometricSettings);
+  }
+
+  Future<void> _syncBiometricRefreshToken(TokenPair tokens) async {
+    if (!_biometricSettings.enabled) return;
+    _biometricSettings = _biometricSettings.copyWith(
+      savedRefreshToken: tokens.refreshToken,
+      preferredBranchId: _selectedBranch?.id,
+    );
+    await _biometricStorage.writeSettings(_biometricSettings);
   }
 
   Future<void> login({
     required String identifier,
     required String secret,
+    bool? enableBiometric,
   }) async {
     final loginRes = await authRepo.login(
       identifier: identifier,
@@ -202,7 +442,29 @@ class AppController extends ChangeNotifier {
       _language = loginRes.user.preferredLanguage;
     }
     await _loadAuthenticatedSession();
+    final shouldEnrollBiometric =
+        (enableBiometric ?? _biometricSettings.preferredOnLogin) &&
+            _biometricSupported;
+    if (shouldEnrollBiometric) {
+      await _saveBiometricEnrollment(
+        _user ?? loginRes.user,
+        loginRes.refreshToken,
+      );
+    } else {
+      await _rememberLastIdentifier(identifier, _user ?? loginRes.user);
+      if (enableBiometric == false) {
+        await _biometricStorage.writeSettings(
+          BiometricSettingsRecord(
+            enabled: false,
+            preferredOnLogin: false,
+            lastLoginIdentifier: _biometricSettings.lastLoginIdentifier,
+          ),
+        );
+        _biometricSettings = await _biometricStorage.readSettings();
+      }
+    }
     _authStatus = AuthStatus.authenticated;
+    _isAppLocked = false;
     notifyListeners();
   }
 
@@ -360,12 +622,24 @@ class AppController extends ChangeNotifier {
     return '$prefix-$ts-$rand';
   }
 
-  Future<void> logout() async {
-    await authRepo.logout();
+  /// Returns cleanly to Step 1 of Login without revoking device biometric enrollment,
+  /// so the user can sign back in with Fingerprint after entering their phone number.
+  Future<void> exitToLogin() async {
+    await _storage.clearSession();
     _resetState();
   }
 
-  void _handleSessionExpired() {
+  /// Fully revokes the active session on the backend and unlinks biometric enrollment.
+  Future<void> logout() async {
+    await authRepo.logout();
+    await _biometricStorage.clearEnrollment();
+    _biometricSettings = await _biometricStorage.readSettings();
+    _resetState();
+  }
+
+  Future<void> _handleSessionExpired() async {
+    await _biometricStorage.clearEnrollment();
+    _biometricSettings = await _biometricStorage.readSettings();
     _resetState();
   }
 

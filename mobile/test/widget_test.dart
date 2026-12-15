@@ -7,8 +7,10 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
 import 'package:efoy_pay/app.dart';
+import 'package:efoy_pay/core/auth/biometric_service.dart';
 import 'package:efoy_pay/core/config/app_config.dart';
 import 'package:efoy_pay/core/network/api_client.dart';
+import 'package:efoy_pay/core/storage/biometric_storage.dart';
 import 'package:efoy_pay/core/storage/session_storage.dart';
 import 'package:efoy_pay/core/utils/etb_formatter.dart';
 import 'package:efoy_pay/core/utils/phone_utils.dart';
@@ -34,7 +36,11 @@ http.Response _jsonErr(String code, String message, int status) =>
       headers: {'content-type': 'application/json'},
     );
 
-AppController _buildMockController({required String role}) {
+AppController _buildMockController({
+  required String role,
+  BiometricAuthService? biometricService,
+  BiometricPreferenceStorage? biometricStorage,
+}) {
   final storage = InMemorySessionStorage();
   final mockHttp = MockClient((request) async {
     final path = request.url.path;
@@ -45,12 +51,24 @@ AppController _buildMockController({required String role}) {
         'user': {
           'id': role == 'OWNER' ? 'usr-owner' : 'usr-cashier',
           'fullName': role == 'OWNER' ? 'Abebe Owner' : 'Tigist Cashier',
+          'phone': '+251911223344',
           'role': role,
           'merchantId': 'mer-1',
           'assignedBranchIds': ['br-1'],
           'preferredLanguage': 'en',
         },
       });
+    }
+    if (path.endsWith('/auth/refresh')) {
+      final decoded = jsonDecode(request.body) as Map<String, dynamic>;
+      if (decoded['refreshToken'] == 'mock-refresh-token-123456' ||
+          decoded['refreshToken'] == 'rotated-refresh-token-2') {
+        return _jsonOk({
+          'accessToken': 'mock-access-token-2',
+          'refreshToken': 'rotated-refresh-token-2',
+        });
+      }
+      return _jsonErr('UNAUTHORIZED', 'Invalid refresh token', 401);
     }
     if (path.endsWith('/auth/me')) {
       return _jsonOk({
@@ -338,7 +356,12 @@ AppController _buildMockController({required String role}) {
   });
 
   final apiClient = ApiClient(storage: storage, httpClient: mockHttp);
-  return AppController(storage: storage, apiClient: apiClient);
+  return AppController(
+    storage: storage,
+    apiClient: apiClient,
+    biometricService: biometricService ?? StubBiometricAuthService(),
+    biometricStorage: biometricStorage ?? InMemoryBiometricPreferenceStorage(),
+  );
 }
 
 void main() {
@@ -377,13 +400,14 @@ void main() {
     await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sign in to Efoy Pay POS'), findsOneWidget);
+    expect(find.text('Enter your phone number to continue'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
 
     await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
 
     expect(find.text('አማ'), findsOneWidget);
-    expect(find.text('ወደ እፎይ ፔይ POS ይግቡ'), findsOneWidget);
+    expect(find.text('ለመቀጠል ስልክ ቁጥርዎን ያስገቡ'), findsOneWidget);
   });
 
   testWidgets('Cashier login -> POS Home -> One-Time Sale -> Cash checkout succeeds',
@@ -607,7 +631,7 @@ void main() {
     await tester.tap(find.text('Lock app now'));
     await tester.pumpAndSettle();
     expect(controller.isAppLocked, isTrue);
-    expect(find.text('App locked. Verify your credentials to continue.'), findsOneWidget);
+    expect(find.text('Enter PIN or Password'), findsOneWidget);
   });
 
   testWidgets('Cashier is blocked from OwnerShellScreen (RBAC)', (tester) async {
@@ -628,5 +652,171 @@ void main() {
       find.text('Access Denied: Only Business Owners can access this workspace.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Cashier unlocks AppLockScreen using native biometric prompt',
+      (tester) async {
+    final bioService = StubBiometricAuthService(
+      supported: true,
+      shouldSucceed: false,
+    );
+    final bioStorage = InMemoryBiometricPreferenceStorage();
+    final controller = _buildMockController(
+      role: 'CASHIER',
+      biometricService: bioService,
+      biometricStorage: bioStorage,
+    );
+    await controller.initialize();
+    await controller.login(
+      identifier: '0911223344',
+      secret: '123456',
+      enableBiometric: true,
+    );
+    expect(controller.biometricEnabled, isTrue);
+
+    controller.lockApp();
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Login With Fingerprint'), findsOneWidget);
+    expect(controller.isAppLocked, isTrue);
+
+    bioService.shouldSucceed = true;
+    await tester.tap(find.text('Login With Fingerprint'));
+    await tester.pumpAndSettle();
+
+    expect(controller.isAppLocked, isFalse);
+    expect(find.text('New Sale'), findsOneWidget);
+    expect(bioService.authenticateCalls, greaterThanOrEqualTo(2));
+  });
+
+  testWidgets('Two-step LoginScreen transitions from Mobile Number to Fingerprint Login',
+      (tester) async {
+    final bioService = StubBiometricAuthService(
+      supported: true,
+      shouldSucceed: false,
+    );
+    final bioStorage = InMemoryBiometricPreferenceStorage();
+    await bioStorage.writeSettings(
+      const BiometricSettingsRecord(
+        enabled: true,
+        preferredOnLogin: true,
+        normalizedIdentifier: '+251911223344',
+        maskedIdentifier: '+25191****44',
+        displayName: 'Tigist Cashier',
+        savedRefreshToken: 'mock-refresh-token-123456',
+      ),
+    );
+    final controller = _buildMockController(
+      role: 'CASHIER',
+      biometricService: bioService,
+      biometricStorage: bioStorage,
+    );
+    await controller.initialize();
+
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    // Step 1 shows Mobile Number + Next
+    expect(find.text('Login'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, '911223344');
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    // Step 2 shows masked phone, Login With Fingerprint, Log in with another option, Forgot your PIN?
+    expect(find.text('+25191****44'), findsOneWidget);
+    expect(find.text('Login With Fingerprint'), findsOneWidget);
+    expect(find.text('Log in with another option'), findsOneWidget);
+    expect(find.text('Forgot your PIN?'), findsOneWidget);
+
+    bioService.shouldSucceed = true;
+    await tester.tap(find.text('Login With Fingerprint'));
+    await tester.pumpAndSettle();
+
+    expect(controller.authStatus, AuthStatus.authenticated);
+    expect(controller.isAppLocked, isFalse);
+    expect(find.text('New Sale'), findsOneWidget);
+  });
+
+  testWidgets('MobileSettingsScreen toggles Fingerprint Login & Unlock',
+      (tester) async {
+    final bioService = StubBiometricAuthService(
+      supported: true,
+      shouldSucceed: true,
+    );
+    final bioStorage = InMemoryBiometricPreferenceStorage();
+    final controller = _buildMockController(
+      role: 'OWNER',
+      biometricService: bioService,
+      biometricStorage: bioStorage,
+    );
+    await controller.initialize();
+    await controller.login(
+      identifier: '0911223344',
+      secret: 'StrongPass123!',
+      enableBiometric: false,
+    );
+    expect(controller.biometricEnabled, isFalse);
+
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fingerprint Login & Unlock'), findsOneWidget);
+    await tester.tap(find.text('Fingerprint Login & Unlock'));
+    await tester.pumpAndSettle();
+
+    expect(controller.biometricEnabled, isTrue);
+  });
+
+  testWidgets('exitToLogin preserves fingerprint login after Step 1 Next',
+      (tester) async {
+    final bioService = StubBiometricAuthService(
+      supported: true,
+      shouldSucceed: false,
+    );
+    final bioStorage = InMemoryBiometricPreferenceStorage();
+    final controller = _buildMockController(
+      role: 'CASHIER',
+      biometricService: bioService,
+      biometricStorage: bioStorage,
+    );
+    await controller.initialize();
+    await controller.login(
+      identifier: '0911223344',
+      secret: '123456',
+    );
+    expect(controller.canLoginWithBiometric, isTrue);
+
+    await controller.exitToLogin();
+    expect(controller.authStatus, AuthStatus.unauthenticated);
+    expect(controller.canLoginWithBiometric, isTrue);
+
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    // Logged-in mobile number stays pre-filled even after exiting to Login Step 1.
+    expect(find.text('911223344'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Login With Fingerprint'), findsOneWidget);
+    expect(find.text('Log in with another option'), findsOneWidget);
+
+    bioService.shouldSucceed = true;
+    await tester.tap(find.text('Login With Fingerprint'));
+    await tester.pumpAndSettle();
+
+    expect(controller.authStatus, AuthStatus.authenticated);
+    expect(find.text('New Sale'), findsOneWidget);
+
+    // Even after full logout, Step 1 remembers the last logged-in phone number.
+    await controller.logout();
+    await tester.pumpAndSettle();
+    expect(controller.authStatus, AuthStatus.unauthenticated);
+    expect(find.text('911223344'), findsOneWidget);
   });
 }

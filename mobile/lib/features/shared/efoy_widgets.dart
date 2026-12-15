@@ -12,20 +12,14 @@ class EfoyLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: EfoyColors.navy,
-        borderRadius: BorderRadius.circular(size * 0.28),
-        border: Border.all(color: EfoyColors.gold.withValues(alpha: 0.7), width: 1.5),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.payments_rounded,
-          color: EfoyColors.gold,
-          size: size * 0.54,
-        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.22),
+      child: Image.asset(
+        'assets/images/efoy_logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.high,
       ),
     );
   }

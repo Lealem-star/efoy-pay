@@ -195,9 +195,11 @@ function PosHeader({ labels }: { labels: ScreenLabels }) {
   return (
     <div className="flex items-center justify-between border-b border-slate-200 bg-white px-2.5 py-2">
       <div className="flex items-center gap-1.5">
-        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#101D2C] text-[10px] font-extrabold text-[#F2A900]">
-          E
-        </span>
+        <img
+          src="/efoy-logo.png"
+          alt="Efoy Pay"
+          className="h-5 w-5 rounded-md object-cover"
+        />
         <span className="text-[11px] font-extrabold text-[#101D2C]">
           {labels.brandPos}
         </span>
@@ -233,9 +235,11 @@ export function EfoyMobileScreen({
         <div>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#101D2C] text-xs font-extrabold text-[#F2A900]">
-                E
-              </span>
+              <img
+                src="/efoy-logo.png"
+                alt="Efoy Pay"
+                className="h-7 w-7 rounded-lg object-cover"
+              />
               <span className="text-xs font-extrabold text-[#101D2C]">{l.brand}</span>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[9px] font-bold text-[#101D2C]">

@@ -42,6 +42,33 @@ class AuthRepository {
     return UserProfile.fromMeJson(data);
   }
 
+  /// Exchanges a previously authorized refresh token for a fresh rotated session pair.
+  Future<String> refreshWithToken(
+    String refreshToken, {
+    String? preferredBranchId,
+  }) async {
+    final data = await _api.postData(
+      '/auth/refresh',
+      auth: false,
+      body: {'refreshToken': refreshToken},
+    ) as Map<String, dynamic>;
+
+    final access = data['accessToken'] as String?;
+    final refresh = data['refreshToken'] as String?;
+    if (access == null || refresh == null || access.isEmpty || refresh.isEmpty) {
+      throw const FormatException('Invalid refresh response');
+    }
+
+    await storage.writeSession(
+      StoredAuthSession(
+        accessToken: access,
+        refreshToken: refresh,
+        preferredBranchId: preferredBranchId,
+      ),
+    );
+    return refresh;
+  }
+
   Future<void> logout() async {
     try {
       await _api.postData('/auth/logout');
