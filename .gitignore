@@ -38,9 +38,9 @@ coverage/
 .eslintcache
 
 # Prisma generated files (if placed locally outside node_modules)
-services/api/prisma/*.db
-services/api/prisma/*.db-journal
-services/api/src/generated/prisma/
+server/prisma/*.db
+server/prisma/*.db-journal
+server/src/generated/prisma/
 
 # Flutter & Dart
 .dart_tool/
@@ -61,13 +61,6 @@ services/api/src/generated/prisma/
 **/windows/flutter/ephemeral/
 *.g.dart
 *.freezed.dart
-
-# Backups & local DB dumps
-backups/*.sql
-backups/*.sql.gz
-backups/*.dump
-backups/*.tar.gz
-backups/*.zip
 
 # IDEs & Editors
 .idea/

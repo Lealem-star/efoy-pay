@@ -1,0 +1,90 @@
+import '../../core/network/api_client.dart';
+import '../../core/storage/session_storage.dart';
+import '../models/auth_models.dart';
+
+class AuthRepository {
+  AuthRepository({
+    required ApiClient apiClient,
+    required this.storage,
+  }) : _api = apiClient;
+
+  final ApiClient _api;
+  final SessionStorage storage;
+
+  Future<LoginResult> login({
+    required String identifier,
+    required String secret,
+    String? deviceId,
+  }) async {
+    final data = await _api.postData(
+      '/auth/login',
+      auth: false,
+      body: {
+        'identifier': identifier.trim(),
+        'secret': secret,
+        'platform': 'MOBILE',
+        if (deviceId != null && deviceId.trim().isNotEmpty) 'deviceId': deviceId.trim(),
+      },
+    ) as Map<String, dynamic>;
+
+    final result = LoginResult.fromJson(data);
+    await storage.writeSession(
+      StoredAuthSession(
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      ),
+    );
+    return result;
+  }
+
+  Future<UserProfile> getMe() async {
+    final data = await _api.getData('/auth/me') as Map<String, dynamic>;
+    return UserProfile.fromMeJson(data);
+  }
+
+  Future<void> logout() async {
+    try {
+      await _api.postData('/auth/logout');
+    } finally {
+      await storage.clearSession();
+    }
+  }
+
+  Future<int> requestPinResetOtp(String phone) async {
+    final data = await _api.postData(
+      '/auth/pin/forgot',
+      auth: false,
+      body: {'phone': phone.trim()},
+    ) as Map<String, dynamic>;
+    return (data['expiresInSeconds'] as int?) ?? 300;
+  }
+
+  Future<void> resetPinWithOtp({
+    required String phone,
+    required String otpCode,
+    required String newPin,
+  }) async {
+    await _api.postData(
+      '/auth/pin/reset',
+      auth: false,
+      body: {
+        'phone': phone.trim(),
+        'otpCode': otpCode.trim(),
+        'newPin': newPin.trim(),
+      },
+    );
+  }
+
+  Future<void> changePin({
+    required String currentPin,
+    required String newPin,
+  }) async {
+    await _api.postData(
+      '/auth/pin/change',
+      body: {
+        'currentPin': currentPin.trim(),
+        'newPin': newPin.trim(),
+      },
+    );
+  }
+}

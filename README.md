@@ -9,9 +9,9 @@
 
 ## Technology Stack
 
-- **Mobile Application (`apps/mobile`)**: Flutter (3.50.1), Dart (3.14.0), Material 3, REST API integration (`http`)
-- **Web Administration (`apps/web`)**: React (19.x), TypeScript (7.x), Vite (8.x), Tailwind CSS (4.x), React Router (8.x), Axios
-- **Backend API (`services/api`)**: Node.js, Express.js (5.x), TypeScript (7.x), REST API (`/api/v1`)
+- **Mobile Application (`mobile`)**: Flutter (3.50.1), Dart (3.14.0), Material 3, REST API integration (`http`)
+- **Web Administration (`client`)**: React (19.x), TypeScript (7.x), Vite (8.x), Tailwind CSS (4.x), React Router (8.x), Axios
+- **Backend API (`server`)**: Node.js, Express.js (5.x), TypeScript (7.x), REST API (`/api/v1`)
 - **Database**: TiDB Cloud (MySQL-compatible), Prisma ORM (7.10.1), `@prisma/adapter-mariadb`
 - **External Payment Integration (Future)**: AddisPay (not implemented during initialization)
 
@@ -21,49 +21,36 @@
 
 ```text
 efoy-pay/
-├── apps/
-│   ├── mobile/                 # Flutter + Material 3 mobile application
-│   │   ├── lib/
-│   │   ├── test/
-│   │   └── pubspec.yaml
-│   └── web/                    # React + Vite + Tailwind web admin portal
-│       ├── public/
-│       ├── src/
-│       │   ├── assets/
-│       │   ├── components/
-│       │   ├── hooks/
-│       │   ├── layouts/
-│       │   ├── pages/
-│       │   ├── routes/
-│       │   ├── services/
-│       │   ├── types/
-│       │   └── utils/
-│       └── package.json
-├── services/
-│   └── api/                    # Express + TypeScript + Prisma REST API
-│       ├── prisma/
-│       ├── src/
-│       │   ├── config/
-│       │   ├── middleware/
-│       │   ├── modules/
-│       │   ├── routes/
-│       │   ├── services/
-│       │   ├── utils/
-│       │   ├── app.ts
-│       │   └── server.ts
-│       ├── tests/
-│       └── package.json
-├── docs/
-│   ├── api/
-│   ├── architecture/
-│   ├── database/
-│   ├── deployment/
-│   └── requirements/
-├── infrastructure/
-│   ├── database/
-│   └── deployment/
-├── scripts/
-├── backups/
+├── client/                     # React + Vite + Tailwind web admin portal
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── hooks/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── types/
+│   │   └── utils/
+│   └── package.json
+├── mobile/                     # Flutter + Material 3 mobile application
+│   ├── lib/
+│   ├── test/
+│   └── pubspec.yaml
+├── server/                     # Express + TypeScript + Prisma REST API
+│   ├── prisma/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── middleware/
+│   │   ├── modules/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   ├── app.ts
+│   │   └── server.ts
+│   ├── tests/
+│   └── package.json
 ├── .gitignore
 ├── package.json
 └── README.md
@@ -86,23 +73,23 @@ Install dependencies for each independently executable application:
 
 ```bash
 # 1. Backend API
-npm --prefix services/api install
+npm --prefix server install
 npm run prisma:generate
 
 # 2. Web Administration App
-npm --prefix apps/web install
+npm --prefix client install
 
 # 3. Flutter Mobile App
-cd apps/mobile && flutter pub get
+cd mobile && flutter pub get
 ```
 
 ---
 
 ## Environment Configuration
 
-### Backend (`services/api`)
+### Backend (`server`)
 
-1. Copy `services/api/.env.example` to `services/api/.env`.
+1. Copy `server/.env.example` to `server/.env`.
 2. Configure server and CORS values (`PORT`, `CORS_ORIGIN`).
 3. Set `DATABASE_URL` when ready to connect to TiDB Cloud:
 
@@ -110,15 +97,15 @@ cd apps/mobile && flutter pub get
 DATABASE_URL="mysql://USERNAME:PASSWORD@HOST:4000/DBNAME?sslaccept=strict"
 ```
 
-### Web (`apps/web`)
+### Web (`client`)
 
-1. Copy `apps/web/.env.example` to `apps/web/.env` if overriding the default API URL:
+1. Copy `client/.env.example` to `client/.env` if overriding the default API URL:
 
 ```env
 VITE_API_BASE_URL=http://localhost:4000/api/v1
 ```
 
-### Mobile (`apps/mobile`)
+### Mobile (`mobile`)
 
 Pass runtime defines to Flutter when needed:
 
@@ -134,33 +121,33 @@ From the repository root:
 
 ```bash
 # Start Backend API (watch mode) -> http://localhost:4000/api/v1/health
-npm run dev:api
+npm run dev:server
 
 # Start React Web App -> http://localhost:5173
-npm run dev:web
+npm run dev:client
 
 # Start Flutter Mobile App
 npm run dev:mobile
 
 # Run Backend Tests
-npm run test:api
+npm run test:server
 
 # Run Flutter Tests
 npm run test:mobile
 
 # Build Web App
-npm run build:web
+npm run build:client
 
 # Build Backend API
-npm run build:api
+npm run build:server
 
-# TypeScript Checks (API + Web)
+# TypeScript Checks (Server + Client)
 npm run typecheck
 
 # Validate Prisma Schema
 npm run prisma:validate
 
-# Verify TiDB Cloud Connection (requires DATABASE_URL in services/api/.env)
+# Verify TiDB Cloud Connection (requires DATABASE_URL in server/.env)
 npm run db:verify
 ```
 
@@ -168,4 +155,4 @@ npm run db:verify
 
 ## TiDB Cloud Connection Instructions
 
-See [docs/database/tidb-cloud-setup.md](docs/database/tidb-cloud-setup.md) for full details on SSL enforcement (`sslaccept=strict`), `prisma7.config.ts`, and running `npm run db:verify`.
+Configure `DATABASE_URL` in `server/.env` with `sslaccept=strict` (parsed by `server/prisma7.config.ts` and `server/src/config/prisma.ts`) and run `npm run db:verify` to test connectivity.

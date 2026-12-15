@@ -1,0 +1,886 @@
+// Efoy Pay — Prisma Schema (Phase 2B)
+// Database: TiDB Cloud (MySQL-compatible)
+// Connection URL is configured in prisma7.config.ts via DATABASE_URL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ==================== ENUMS ====================
+
+enum RoleCode {
+  SUPER_ADMIN
+  OWNER
+  CASHIER
+}
+
+enum MerchantStatus {
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  INACTIVE
+  LOCKED
+}
+
+enum IndustryCode {
+  RESTAURANT_CAFE
+  HOSPITAL_CLINIC
+  PHARMACY
+  SCHOOL_COLLEGE
+  RETAIL_MINIMARKET
+}
+
+enum PaymentChannel {
+  QR
+  USSD_PUSH
+  CASH
+}
+
+enum ProviderCode {
+  TELEBIRR
+  CBE_BIRR
+  MPESA
+  AWASH
+  CASH
+}
+
+enum OrderStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  PENDING
+  PAID
+  CANCELLED
+  FAILED
+  EXPIRED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentAttemptStatus {
+  PENDING
+  AWAITING_CUSTOMER_AUTHORIZATION
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  EXPIRED
+  CANCELLED
+  UNKNOWN_RECONCILIATION_REQUIRED
+}
+
+enum CommissionFeeType {
+  PERCENTAGE
+  FIXED
+  HYBRID
+}
+
+enum CommissionTierScope {
+  BRANCH_OVERRIDE
+  MERCHANT
+  INDUSTRY
+  GLOBAL
+}
+
+enum WalletType {
+  MERCHANT_BUSINESS
+  CASHIER_TIP
+}
+
+enum LedgerAccountType {
+  PROVIDER_CLEARING
+  MERCHANT_PROCEEDS
+  CASHIER_TIPS
+  PLATFORM_FEE_REVENUE
+  PROVIDER_FEE_PAYABLE
+  PAYOUT_HOLD_CLEARING
+  DISBURSEMENT_CLEARING
+  REFUND_CLEARING
+  SETTLEMENT_BANK_CLEARING
+  CASH_CLEARING
+  CASH_SALES_OFFSET
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum LedgerJournalType {
+  PAYMENT_CONFIRMED
+  CASH_SALE_RECORDED
+  WITHDRAWAL_HOLD
+  WITHDRAWAL_COMPLETED
+  WITHDRAWAL_REVERSED
+  REFUND_POSTED
+  SETTLEMENT_BATCH
+  REVERSAL
+  MANUAL_ADJUSTMENT
+}
+
+enum TipStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  REFUNDED
+}
+
+enum WithdrawalDestinationType {
+  TELEBIRR
+  CBE_BIRR
+  CBE_BANK
+}
+
+enum WithdrawalStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REJECTED
+}
+
+enum SettlementStatus {
+  OPEN
+  PROCESSING
+  RECONCILED
+  DISCREPANCY
+}
+
+enum ReconciliationStatus {
+  MATCHED
+  MISSING_IN_PROVIDER
+  MISSING_IN_LEDGER
+  AMOUNT_MISMATCH
+  RESOLVED
+}
+
+enum NotificationChannel {
+  SMS
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+// ==================== PLATFORM REFERENCE ====================
+
+model MerchantIndustry {
+  id                    String       @id @default(cuid()) @db.VarChar(32)
+  code                  IndustryCode @unique
+  name                  String       @db.VarChar(100)
+  defaultTippingEnabled Boolean      @default(false)
+  allowedMetadataKeys   Json?
+  isActive              Boolean      @default(true)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  merchants       Merchant[]
+  commissionRules CommissionRule[]
+}
+
+model PaymentProvider {
+  id                   String       @id @default(cuid()) @db.VarChar(32)
+  code                 ProviderCode @unique
+  name                 String       @db.VarChar(80)
+  supportsQr           Boolean      @default(false)
+  supportsUssdPush     Boolean      @default(false)
+  supportsPayout       Boolean      @default(false)
+  supportsRefund       Boolean      @default(false)
+  defaultExpirySeconds Int          @default(90)
+  isActive             Boolean      @default(true)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  commissionRules CommissionRule[]
+  paymentAttempts PaymentAttempt[]
+  ledgerAccounts  LedgerAccount[]
+  settlements     Settlement[]
+}
+
+model Permission {
+  id          String           @id @default(cuid()) @db.VarChar(32)
+  code        String           @unique @db.VarChar(80)
+  description String           @db.VarChar(255)
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  role         RoleCode   @map("role_code")
+  permissionId String     @db.VarChar(32)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([role, permissionId])
+}
+
+// ==================== TENANT, BRANCH & IDENTITY ====================
+
+model Merchant {
+  id             String         @id @default(cuid()) @db.VarChar(32)
+  industryId     String         @db.VarChar(32)
+  businessName   String         @db.VarChar(150)
+  displayName    String         @db.VarChar(150)
+  tinNumber      String?        @db.VarChar(40)
+  tradeLicenseNo String?        @db.VarChar(60)
+  primaryPhone   String         @db.VarChar(20)
+  primaryEmail   String?        @db.VarChar(150)
+  status         MerchantStatus @default(PENDING_REVIEW)
+  tippingEnabled Boolean        @default(false)
+  taxRateBps     Int            @default(0)
+  maxDiscountBps Int            @default(0)
+  receiptFooter  String?        @db.VarChar(255)
+  approvedById   String?        @db.VarChar(32)
+  approvedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  industry           MerchantIndustry       @relation(fields: [industryId], references: [id])
+  branches           Branch[]
+  users              User[]
+  branchAssignments  UserBranchAssignment[]
+  customerReferences CustomerReference[]
+  categories         CatalogCategory[]
+  catalogItems       CatalogItem[]
+  orders             Order[]
+  paymentAttempts    PaymentAttempt[]
+  commissionRules    CommissionRule[]
+  commissionSnaps    CommissionSnapshot[]
+  tips               Tip[]
+  wallets            Wallet[]
+  ledgerAccounts     LedgerAccount[]
+  ledgerJournals     LedgerJournal[]
+  refunds            Refund[]
+  withdrawals        Withdrawal[]
+  settlements        Settlement[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+
+  @@index([status, createdAt])
+  @@index([industryId])
+}
+
+model Branch {
+  id         String       @id @default(cuid()) @db.VarChar(32)
+  merchantId String       @db.VarChar(32)
+  name       String       @db.VarChar(120)
+  code       String       @db.VarChar(32)
+  address    String?      @db.VarChar(255)
+  phone      String?      @db.VarChar(20)
+  isDefault  Boolean      @default(false)
+  status     RecordStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  merchant           Merchant               @relation(fields: [merchantId], references: [id])
+  assignments        UserBranchAssignment[]
+  catalogOverrides   BranchCatalogItem[]
+  orders             Order[]
+  paymentAttempts    PaymentAttempt[]
+  commissionRules    CommissionRule[]
+  commissionSnaps    CommissionSnapshot[]
+  tips               Tip[]
+  refunds            Refund[]
+  customerReferences CustomerReference[]
+
+  @@unique([merchantId, code])
+  @@index([merchantId, status])
+}
+
+model User {
+  id                String     @id @default(cuid()) @db.VarChar(32)
+  merchantId        String?    @db.VarChar(32)
+  role              RoleCode
+  fullName          String     @db.VarChar(120)
+  phone             String     @unique @db.VarChar(20)
+  email             String?    @unique @db.VarChar(150)
+  pinHash           String?    @db.VarChar(255)
+  passwordHash      String?    @db.VarChar(255)
+  mfaSecretEnc      String?    @db.VarChar(255)
+  mfaEnabled        Boolean    @default(false)
+  status            UserStatus @default(INVITED)
+  failedAttempts    Int        @default(0)
+  lockedUntil       DateTime?
+  preferredLanguage String     @default("en") @db.VarChar(8)
+  lastLoginAt       DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  merchant          Merchant?              @relation(fields: [merchantId], references: [id])
+  branchAssignments UserBranchAssignment[]
+  sessions          UserSession[]
+  otpChallenges     OtpChallenge[]
+  ordersAsCashier   Order[]                @relation("CashierOrders")
+  tips              Tip[]
+  wallets           Wallet[]
+  ledgerAccounts    LedgerAccount[]
+  ledgerJournals    LedgerJournal[]        @relation("JournalActor")
+  withdrawals       Withdrawal[]           @relation("WithdrawalRequester")
+  refundsRequested  Refund[]               @relation("RefundRequester")
+  auditLogs         AuditLog[]
+
+  @@index([merchantId, role, status])
+}
+
+model UserBranchAssignment {
+  id         String    @id @default(cuid()) @db.VarChar(32)
+  merchantId String    @db.VarChar(32)
+  userId     String    @db.VarChar(32)
+  branchId   String    @db.VarChar(32)
+  isPrimary  Boolean   @default(true)
+  isActive   Boolean   @default(true)
+  assignedAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  branch   Branch   @relation(fields: [branchId], references: [id])
+
+  @@unique([userId, branchId])
+  @@index([merchantId, branchId, isActive])
+}
+
+model UserSession {
+  id               String    @id @default(cuid()) @db.VarChar(32)
+  userId           String    @db.VarChar(32)
+  refreshTokenHash String    @unique @db.VarChar(128)
+  tokenFamily      String    @db.VarChar(64)
+  deviceId         String?   @db.VarChar(128)
+  platform         String    @db.VarChar(16)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([tokenFamily])
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid()) @db.VarChar(32)
+  userId     String    @db.VarChar(32)
+  purpose    String    @db.VarChar(32)
+  codeHash   String    @db.VarChar(128)
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
+}
+
+model CustomerReference {
+  id          String   @id @default(cuid()) @db.VarChar(32)
+  merchantId  String   @db.VarChar(32)
+  branchId    String?  @db.VarChar(32)
+  refType     String   @db.VarChar(40)
+  externalRef String   @db.VarChar(80)
+  label       String?  @db.VarChar(120)
+  phoneLast4  String?  @db.Char(4)
+  createdAt   DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  branch   Branch?  @relation(fields: [branchId], references: [id])
+  orders   Order[]
+
+  @@unique([merchantId, refType, externalRef])
+  @@index([merchantId, branchId])
+}
+
+// ==================== CATALOG ====================
+
+model CatalogCategory {
+  id         String       @id @default(cuid()) @db.VarChar(32)
+  merchantId String       @db.VarChar(32)
+  name       String       @db.VarChar(100)
+  sortOrder  Int          @default(0)
+  status     RecordStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  merchant Merchant      @relation(fields: [merchantId], references: [id])
+  items    CatalogItem[]
+
+  @@unique([merchantId, name])
+  @@index([merchantId, status, sortOrder])
+}
+
+model CatalogItem {
+  id             String       @id @default(cuid()) @db.VarChar(32)
+  merchantId     String       @db.VarChar(32)
+  categoryId     String       @db.VarChar(32)
+  name           String       @db.VarChar(150)
+  sku            String?      @db.VarChar(64)
+  unitLabel      String?      @db.VarChar(32)
+  priceSantim    BigInt
+  isAvailable    Boolean      @default(true)
+  status         RecordStatus @default(ACTIVE)
+  metadataSchema Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  merchant        Merchant            @relation(fields: [merchantId], references: [id])
+  category        CatalogCategory     @relation(fields: [categoryId], references: [id])
+  branchOverrides BranchCatalogItem[]
+  orderItems      OrderItem[]
+
+  @@index([merchantId, categoryId, status])
+  @@index([merchantId, sku])
+}
+
+model BranchCatalogItem {
+  id                  String   @id @default(cuid()) @db.VarChar(32)
+  branchId            String   @db.VarChar(32)
+  catalogItemId       String   @db.VarChar(32)
+  priceOverrideSantim BigInt?
+  isAvailable         Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  branch      Branch      @relation(fields: [branchId], references: [id])
+  catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id])
+
+  @@unique([branchId, catalogItemId])
+}
+
+// ==================== PRICING & COMMISSION ====================
+
+model CommissionRule {
+  id                    String              @id @default(cuid()) @db.VarChar(32)
+  scope                 CommissionTierScope
+  merchantId            String?             @db.VarChar(32)
+  branchId              String?             @db.VarChar(32)
+  industryId            String?             @db.VarChar(32)
+  providerId            String?             @db.VarChar(32)
+  feeType               CommissionFeeType
+  platformPercentageBps Int                 @default(0)
+  platformFixedSantim   BigInt              @default(0)
+  providerPercentageBps Int                 @default(0)
+  providerFixedSantim   BigInt              @default(0)
+  minTotalFeeSantim     BigInt              @default(0)
+  maxTotalFeeSantim     BigInt?
+  isActive              Boolean             @default(true)
+  effectiveFrom         DateTime            @default(now())
+  effectiveTo           DateTime?
+  createdById           String              @db.VarChar(32)
+  createdAt             DateTime            @default(now())
+
+  merchant  Merchant?            @relation(fields: [merchantId], references: [id])
+  branch    Branch?              @relation(fields: [branchId], references: [id])
+  industry  MerchantIndustry?    @relation(fields: [industryId], references: [id])
+  provider  PaymentProvider?     @relation(fields: [providerId], references: [id])
+  snapshots CommissionSnapshot[]
+
+  @@index([scope, isActive, effectiveFrom])
+  @@index([merchantId, branchId, providerId, isActive])
+  @@index([industryId, providerId, isActive])
+}
+
+model CommissionSnapshot {
+  id                String              @id @default(cuid()) @db.VarChar(32)
+  orderId           String              @unique @db.VarChar(32)
+  merchantId        String              @db.VarChar(32)
+  branchId          String              @db.VarChar(32)
+  commissionRuleId  String?             @db.VarChar(32)
+  appliedScope      CommissionTierScope
+  feeType           CommissionFeeType
+  baseAmountSantim  BigInt
+  platformFeeSantim BigInt
+  providerFeeSantim BigInt
+  totalFeeSantim    BigInt
+  chargedTo         String              @default("CUSTOMER") @db.VarChar(16)
+  ruleSummaryJson   Json
+  createdAt         DateTime            @default(now())
+
+  order          Order           @relation(fields: [orderId], references: [id])
+  merchant       Merchant        @relation(fields: [merchantId], references: [id])
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  commissionRule CommissionRule? @relation(fields: [commissionRuleId], references: [id])
+
+  @@index([merchantId, createdAt])
+}
+
+// ==================== ORDERS, PAYMENTS & TIPS ====================
+
+model Order {
+  id                  String        @id @default(cuid()) @db.VarChar(32)
+  merchantId          String        @db.VarChar(32)
+  branchId            String        @db.VarChar(32)
+  cashierUserId       String        @db.VarChar(32)
+  customerReferenceId String?       @db.VarChar(32)
+  orderNumber         Int
+  referenceCode       String        @unique @db.VarChar(24)
+  subtotalSantim      BigInt        @default(0)
+  discountSantim      BigInt        @default(0)
+  taxSantim           BigInt        @default(0)
+  baseAmountSantim    BigInt
+  feeAmountSantim     BigInt        @default(0)
+  tipAmountSantim     BigInt        @default(0)
+  totalPayableSantim  BigInt
+  status              OrderStatus   @default(DRAFT)
+  settledProviderCode ProviderCode?
+  isOneTimeSale       Boolean       @default(false)
+  industryMetadata    Json?
+  confirmedAt         DateTime?
+  expiresAt           DateTime?
+  paidAt              DateTime?
+  cancelledAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  merchant           Merchant            @relation(fields: [merchantId], references: [id])
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  cashier            User                @relation("CashierOrders", fields: [cashierUserId], references: [id])
+  customerReference  CustomerReference?  @relation(fields: [customerReferenceId], references: [id])
+  items              OrderItem[]
+  paymentAttempts    PaymentAttempt[]
+  commissionSnapshot CommissionSnapshot?
+  tip                Tip?
+  refunds            Refund[]
+  ledgerJournals     LedgerJournal[]
+
+  @@unique([merchantId, orderNumber])
+  @@index([merchantId, branchId, createdAt])
+  @@index([merchantId, cashierUserId, createdAt])
+  @@index([merchantId, status, createdAt])
+}
+
+model OrderItem {
+  id              String  @id @default(cuid()) @db.VarChar(32)
+  orderId         String  @db.VarChar(32)
+  catalogItemId   String? @db.VarChar(32)
+  itemName        String  @db.VarChar(150)
+  unitPriceSantim BigInt
+  quantity        Int
+  lineTotalSantim BigInt
+
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id])
+
+  @@index([orderId])
+}
+
+model PaymentAttempt {
+  id                    String               @id @default(cuid()) @db.VarChar(32)
+  orderId               String               @db.VarChar(32)
+  merchantId            String               @db.VarChar(32)
+  branchId              String               @db.VarChar(32)
+  providerId            String               @db.VarChar(32)
+  channel               PaymentChannel
+  idempotencyKey        String               @unique @db.VarChar(64)
+  customerPhoneMasked   String?              @db.VarChar(20)
+  customerPhoneHash     String?              @db.VarChar(64)
+  amountRequestedSantim BigInt
+  status                PaymentAttemptStatus @default(PENDING)
+  providerIntentRef     String?              @db.VarChar(128)
+  providerTxRef         String?              @unique @db.VarChar(128)
+  qrPayload             String?              @db.Text
+  failureCode           String?              @db.VarChar(64)
+  failureReason         String?              @db.VarChar(255)
+  expiresAt             DateTime?
+  confirmedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  order              Order                      @relation(fields: [orderId], references: [id])
+  merchant           Merchant                   @relation(fields: [merchantId], references: [id])
+  branch             Branch                     @relation(fields: [branchId], references: [id])
+  provider           PaymentProvider            @relation(fields: [providerId], references: [id])
+  webhookEvents      WebhookEvent[]
+  ledgerJournals     LedgerJournal[]
+  refunds            Refund[]
+  reconciliationRows SettlementReconciliation[]
+
+  @@index([orderId, status])
+  @@index([merchantId, status, createdAt])
+  @@index([status, expiresAt])
+  @@index([providerIntentRef])
+}
+
+model WebhookEvent {
+  id               String    @id @default(cuid()) @db.VarChar(32)
+  provider         String    @db.VarChar(32)
+  providerEventId  String    @unique @db.VarChar(128)
+  paymentAttemptId String?   @db.VarChar(32)
+  withdrawalId     String?   @db.VarChar(32)
+  signatureValid   Boolean
+  payloadSanitized Json?
+  processedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  paymentAttempt PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id])
+  withdrawal     Withdrawal?     @relation(fields: [withdrawalId], references: [id])
+
+  @@index([provider, createdAt])
+  @@index([paymentAttemptId])
+  @@index([withdrawalId])
+}
+
+model Tip {
+  id            String    @id @default(cuid()) @db.VarChar(32)
+  orderId       String    @unique @db.VarChar(32)
+  merchantId    String    @db.VarChar(32)
+  branchId      String    @db.VarChar(32)
+  cashierUserId String    @db.VarChar(32)
+  amountSantim  BigInt
+  status        TipStatus @default(PENDING)
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  order    Order    @relation(fields: [orderId], references: [id])
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  branch   Branch   @relation(fields: [branchId], references: [id])
+  cashier  User     @relation(fields: [cashierUserId], references: [id])
+
+  @@index([merchantId, cashierUserId, status, createdAt])
+}
+
+// ==================== WALLETS & DOUBLE-ENTRY LEDGER ====================
+
+model LedgerAccount {
+  id                String            @id @default(cuid()) @db.VarChar(32)
+  scopeKey          String            @unique @db.VarChar(128)
+  accountType       LedgerAccountType
+  merchantId        String?           @db.VarChar(32)
+  userId            String?           @db.VarChar(32)
+  paymentProviderId String?           @db.VarChar(32)
+  currency          String            @default("ETB") @db.Char(3)
+  createdAt         DateTime          @default(now())
+
+  merchant        Merchant?        @relation(fields: [merchantId], references: [id])
+  user            User?            @relation(fields: [userId], references: [id])
+  paymentProvider PaymentProvider? @relation(fields: [paymentProviderId], references: [id])
+  wallet          Wallet?
+  entries         LedgerEntry[]
+
+  @@index([merchantId, accountType])
+}
+
+model Wallet {
+  id              String     @id @default(cuid()) @db.VarChar(32)
+  scopeKey        String     @unique @db.VarChar(128)
+  merchantId      String     @db.VarChar(32)
+  ownerUserId     String?    @db.VarChar(32)
+  walletType      WalletType
+  ledgerAccountId String     @unique @db.VarChar(32)
+  currency        String     @default("ETB") @db.Char(3)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  merchant      Merchant      @relation(fields: [merchantId], references: [id])
+  ownerUser     User?         @relation(fields: [ownerUserId], references: [id])
+  ledgerAccount LedgerAccount @relation(fields: [ledgerAccountId], references: [id])
+  withdrawals   Withdrawal[]
+
+  @@index([merchantId, walletType])
+}
+
+model LedgerJournal {
+  id                String            @id @default(cuid()) @db.VarChar(32)
+  journalRef        String            @unique @db.VarChar(40)
+  journalType       LedgerJournalType
+  merchantId        String?           @db.VarChar(32)
+  orderId           String?           @db.VarChar(32)
+  paymentAttemptId  String?           @db.VarChar(32)
+  withdrawalId      String?           @db.VarChar(32)
+  refundId          String?           @db.VarChar(32)
+  settlementId      String?           @db.VarChar(32)
+  reversedJournalId String?           @unique @db.VarChar(32)
+  createdByUserId   String?           @db.VarChar(32)
+  idempotencyKey    String            @unique @db.VarChar(80)
+  currency          String            @default("ETB") @db.Char(3)
+  description       String            @db.VarChar(255)
+  postedAt          DateTime          @default(now())
+
+  merchant        Merchant?       @relation(fields: [merchantId], references: [id])
+  order           Order?          @relation(fields: [orderId], references: [id])
+  paymentAttempt  PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id])
+  withdrawal      Withdrawal?     @relation(fields: [withdrawalId], references: [id])
+  refund          Refund?         @relation(fields: [refundId], references: [id])
+  settlement      Settlement?     @relation(fields: [settlementId], references: [id])
+  createdByUser   User?           @relation("JournalActor", fields: [createdByUserId], references: [id])
+  reversedJournal LedgerJournal?  @relation("JournalReversal", fields: [reversedJournalId], references: [id])
+  reversingJournal LedgerJournal? @relation("JournalReversal")
+  entries         LedgerEntry[]
+
+  @@index([merchantId, postedAt])
+  @@index([orderId])
+}
+
+model LedgerEntry {
+  id              String          @id @default(cuid()) @db.VarChar(32)
+  journalId       String          @db.VarChar(32)
+  ledgerAccountId String          @db.VarChar(32)
+  direction       LedgerDirection
+  amountSantim    BigInt
+  createdAt       DateTime        @default(now())
+
+  journal       LedgerJournal @relation(fields: [journalId], references: [id])
+  ledgerAccount LedgerAccount @relation(fields: [ledgerAccountId], references: [id])
+
+  @@index([ledgerAccountId, createdAt])
+  @@index([journalId])
+}
+
+// ==================== WITHDRAWALS, REFUNDS & SETTLEMENTS ====================
+
+model Withdrawal {
+  id                 String                    @id @default(cuid()) @db.VarChar(32)
+  merchantId         String                    @db.VarChar(32)
+  walletId           String                    @db.VarChar(32)
+  requestedByUserId  String                    @db.VarChar(32)
+  destinationType    WithdrawalDestinationType
+  destinationAccount String                    @db.VarChar(40)
+  amountSantim       BigInt
+  status             WithdrawalStatus          @default(PROCESSING)
+  idempotencyKey     String                    @unique @db.VarChar(64)
+  providerPayoutRef  String?                   @unique @db.VarChar(128)
+  failureReason      String?                   @db.VarChar(255)
+  requestedAt        DateTime                  @default(now())
+  completedAt        DateTime?
+
+  merchant       Merchant        @relation(fields: [merchantId], references: [id])
+  wallet         Wallet          @relation(fields: [walletId], references: [id])
+  requestedBy    User            @relation("WithdrawalRequester", fields: [requestedByUserId], references: [id])
+  webhookEvents  WebhookEvent[]
+  ledgerJournals LedgerJournal[]
+
+  @@index([merchantId, status, requestedAt])
+  @@index([walletId, requestedAt])
+}
+
+model Refund {
+  id                String       @id @default(cuid()) @db.VarChar(32)
+  merchantId        String       @db.VarChar(32)
+  branchId          String       @db.VarChar(32)
+  orderId           String       @db.VarChar(32)
+  paymentAttemptId  String       @db.VarChar(32)
+  requestedByUserId String       @db.VarChar(32)
+  baseRefundSantim  BigInt
+  feeRefundSantim   BigInt       @default(0)
+  tipRefundSantim   BigInt       @default(0)
+  totalRefundSantim BigInt
+  reason            String       @db.VarChar(255)
+  status            RefundStatus @default(PENDING)
+  idempotencyKey    String       @unique @db.VarChar(64)
+  providerRefundRef String?      @unique @db.VarChar(128)
+  processedAt       DateTime?
+  createdAt         DateTime     @default(now())
+
+  merchant       Merchant        @relation(fields: [merchantId], references: [id])
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  order          Order           @relation(fields: [orderId], references: [id])
+  paymentAttempt PaymentAttempt  @relation(fields: [paymentAttemptId], references: [id])
+  requestedBy    User            @relation("RefundRequester", fields: [requestedByUserId], references: [id])
+  ledgerJournals LedgerJournal[]
+
+  @@index([merchantId, status, createdAt])
+  @@index([orderId])
+}
+
+model Settlement {
+  id                String           @id @default(cuid()) @db.VarChar(32)
+  merchantId        String?          @db.VarChar(32)
+  providerId        String           @db.VarChar(32)
+  batchRef          String           @unique @db.VarChar(64)
+  periodStart       DateTime
+  periodEnd         DateTime
+  grossSantim       BigInt
+  providerFeeSantim BigInt
+  netSettledSantim  BigInt
+  status            SettlementStatus @default(OPEN)
+  settledAt         DateTime?
+  createdAt         DateTime         @default(now())
+
+  merchant       Merchant?                  @relation(fields: [merchantId], references: [id])
+  provider       PaymentProvider            @relation(fields: [providerId], references: [id])
+  items          SettlementReconciliation[]
+  ledgerJournals LedgerJournal[]
+
+  @@index([providerId, periodStart, periodEnd])
+  @@index([merchantId, status])
+}
+
+model SettlementReconciliation {
+  id                   String               @id @default(cuid()) @db.VarChar(32)
+  settlementId         String               @db.VarChar(32)
+  paymentAttemptId     String?              @db.VarChar(32)
+  providerTxRef        String               @db.VarChar(128)
+  expectedAmountSantim BigInt
+  reportedAmountSantim BigInt
+  status               ReconciliationStatus
+  notes                String?              @db.VarChar(255)
+  resolvedByUserId     String?              @db.VarChar(32)
+  resolvedAt           DateTime?
+  createdAt            DateTime             @default(now())
+
+  settlement     Settlement      @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  paymentAttempt PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id])
+
+  @@unique([settlementId, providerTxRef])
+  @@index([status])
+}
+
+// ==================== AUDIT & NOTIFICATIONS ====================
+
+model AuditLog {
+  id          String    @id @default(cuid()) @db.VarChar(32)
+  merchantId  String?   @db.VarChar(32)
+  actorUserId String?   @db.VarChar(32)
+  actorRole   RoleCode?
+  action      String    @db.VarChar(80)
+  entityType  String    @db.VarChar(60)
+  entityId    String    @db.VarChar(64)
+  metadata    Json?
+  ipAddress   String?   @db.VarChar(45)
+  createdAt   DateTime  @default(now())
+
+  merchant  Merchant? @relation(fields: [merchantId], references: [id])
+  actorUser User?     @relation(fields: [actorUserId], references: [id])
+
+  @@index([merchantId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Notification {
+  id                String              @id @default(cuid()) @db.VarChar(32)
+  merchantId        String?             @db.VarChar(32)
+  recipientPhone    String              @db.VarChar(20)
+  channel           NotificationChannel @default(SMS)
+  templateKey       String              @db.VarChar(64)
+  payloadSanitized  Json?
+  status            NotificationStatus  @default(QUEUED)
+  providerMessageId String?             @db.VarChar(128)
+  attempts          Int                 @default(0)
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+
+  merchant Merchant? @relation(fields: [merchantId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([merchantId, createdAt])
+}

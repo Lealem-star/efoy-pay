@@ -1,0 +1,125 @@
+import "dotenv/config";
+
+export type NodeEnv = "development" | "test" | "production";
+
+export interface EnvConfig {
+  nodeEnv: NodeEnv;
+  port: number;
+  apiPrefix: string;
+  corsOrigins: string[];
+  databaseUrl: string | undefined;
+  dbSslCaPath: string | undefined;
+  jwtAccessSecret: string | undefined;
+  jwtRefreshSecret: string | undefined;
+  otpPepper: string | undefined;
+  accessTokenTtlMin: number;
+  refreshTokenTtlDays: number;
+}
+
+function parseNodeEnv(raw: string | undefined): NodeEnv {
+  if (raw === "production" || raw === "test") {
+    return raw;
+  }
+  return "development";
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number, name: string): number {
+  if (!raw || raw.trim() === "") return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`Invalid ${name} environment variable`);
+  }
+  return parsed;
+}
+
+function parsePort(raw: string | undefined): number {
+  const port = parsePositiveInt(raw, 4000, "PORT");
+  if (port > 65535) {
+    throw new Error("Invalid PORT environment variable");
+  }
+  return port;
+}
+
+function parseCorsOrigins(raw: string | undefined): string[] {
+  if (!raw || raw.trim() === "") {
+    return ["http://localhost:5173"];
+  }
+  return raw
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+}
+
+function normalizeOptionalString(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+export const env: EnvConfig = {
+  nodeEnv: parseNodeEnv(process.env.NODE_ENV),
+  port: parsePort(process.env.PORT),
+  apiPrefix: normalizeOptionalString(process.env.API_PREFIX) ?? "/api/v1",
+  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
+  databaseUrl: normalizeOptionalString(process.env.DATABASE_URL),
+  dbSslCaPath: normalizeOptionalString(process.env.DB_SSL_CA_PATH),
+  jwtAccessSecret: normalizeOptionalString(process.env.JWT_ACCESS_SECRET),
+  jwtRefreshSecret: normalizeOptionalString(process.env.JWT_REFRESH_SECRET),
+  otpPepper: normalizeOptionalString(process.env.OTP_PEPPER),
+  accessTokenTtlMin: parsePositiveInt(process.env.ACCESS_TOKEN_TTL_MIN, 15, "ACCESS_TOKEN_TTL_MIN"),
+  refreshTokenTtlDays: parsePositiveInt(
+    process.env.REFRESH_TOKEN_TTL_DAYS,
+    14,
+    "REFRESH_TOKEN_TTL_DAYS"
+  ),
+};
+
+export function requireAuthSecrets(
+  source: Pick<
+    EnvConfig,
+    "nodeEnv" | "jwtAccessSecret" | "jwtRefreshSecret" | "otpPepper"
+  > = env
+): {
+  jwtAccessSecret: string;
+  jwtRefreshSecret: string;
+  otpPepper: string;
+} {
+  const access = source.jwtAccessSecret?.trim();
+  const refresh = source.jwtRefreshSecret?.trim();
+  const pepper = source.otpPepper?.trim();
+
+  if (!access || !refresh || !pepper) {
+    throw new Error(
+      "Authentication secrets (JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, OTP_PEPPER) are not configured."
+    );
+  }
+
+  if (source.nodeEnv === "production") {
+    if (access.length < 32 || refresh.length < 32 || pepper.length < 32) {
+      throw new Error(
+        "Production authentication secrets must each be at least 32 characters long."
+      );
+    }
+    if (access === refresh) {
+      throw new Error("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production.");
+    }
+  }
+
+  return {
+    jwtAccessSecret: access,
+    jwtRefreshSecret: refresh,
+    otpPepper: pepper,
+  };
+}
+
+export function validateProductionConfig(config: EnvConfig = env): void {
+  if (config.nodeEnv !== "production") {
+    return;
+  }
+  if (!config.databaseUrl) {
+    throw new Error("DATABASE_URL is required in production.");
+  }
+  if (config.corsOrigins.length === 0 || config.corsOrigins.includes("*")) {
+    throw new Error("CORS_ORIGIN must specify explicit origins (no wildcard '*') in production.");
+  }
+  requireAuthSecrets(config);
+}

@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --efoy-navy: #101d2c;
+    --efoy-gold: #f2a900;
+    --efoy-light: #f5f7fa;
+    --efoy-white: #ffffff;
+    --efoy-text: #17202a;
+    --efoy-muted: #64748b;
+    --efoy-border: #e2e8f0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f5f7fa;
+    color: #17202a;
+    font-family:
+      "Inter",
+      "Noto Sans Ethiopic",
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+
+  :lang(am) {
+    font-family:
+      "Noto Sans Ethiopic",
+      "Inter",
+      system-ui,
+      sans-serif;
+    line-height: 1.75;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
