@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import type { PublicModalKind } from "./PublicModals";
@@ -8,7 +7,7 @@ interface FooterProps {
 }
 
 export function Footer({ onOpenModal }: FooterProps) {
-  const { lang, setLang, t } = useLanguage();
+  const { t } = useLanguage();
 
   return (
     <footer className="border-t border-[#E2E8F0] bg-[#101D2C] text-slate-300">
@@ -31,8 +30,8 @@ export function Footer({ onOpenModal }: FooterProps) {
             </p>
           </div>
 
-          {/* 5 link columns + Language */}
-          <div className="grid grid-cols-2 gap-8 text-xs sm:grid-cols-3 lg:col-span-8 lg:grid-cols-6">
+          {/* 4 link columns */}
+          <div className="grid grid-cols-2 gap-8 text-xs sm:grid-cols-4 lg:col-span-8">
             <div>
               <h3 className="font-bold uppercase tracking-wider text-white">
                 {t.footer.company}
@@ -70,37 +69,6 @@ export function Footer({ onOpenModal }: FooterProps) {
                   <a href="#pricing" className="hover:text-[#F2A900]">
                     {t.footer.pricing}
                   </a>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-bold uppercase tracking-wider text-white">
-                {t.footer.merchants}
-              </h3>
-              <ul className="mt-3 space-y-2.5">
-                <li>
-                  <Link to={siteConfig.registrationPath} className="hover:text-[#F2A900]">
-                    {t.footer.becomeMerchant}
-                  </Link>
-                </li>
-                <li>
-                  {siteConfig.merchantLoginUrl ? (
-                    <a
-                      href={siteConfig.merchantLoginUrl}
-                      className="hover:text-[#F2A900]"
-                    >
-                      {t.footer.merchantLogin}
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpenModal("merchantLogin")}
-                      className="text-left hover:text-[#F2A900]"
-                    >
-                      {t.footer.merchantLogin}
-                    </button>
-                  )}
                 </li>
               </ul>
             </div>
@@ -191,36 +159,6 @@ export function Footer({ onOpenModal }: FooterProps) {
                       {t.footer.refund}
                     </button>
                   )}
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-bold uppercase tracking-wider text-white">
-                {t.footer.language}
-              </h3>
-              <ul className="mt-3 space-y-2.5">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setLang("en")}
-                    className={`text-left hover:text-[#F2A900] ${
-                      lang === "en" ? "font-bold text-[#F2A900]" : ""
-                    }`}
-                  >
-                    English
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setLang("am")}
-                    className={`text-left hover:text-[#F2A900] ${
-                      lang === "am" ? "font-bold text-[#F2A900]" : ""
-                    }`}
-                  >
-                    አማ
-                  </button>
                 </li>
               </ul>
             </div>

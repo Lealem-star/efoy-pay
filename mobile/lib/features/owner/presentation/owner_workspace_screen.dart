@@ -8,6 +8,7 @@ import '../../../data/models/pos_models.dart';
 import '../../../data/models/wallet_models.dart';
 import '../../../state/app_controller.dart';
 import '../../shared/efoy_widgets.dart';
+import 'cashier_credentials_dialog.dart';
 
 /// SCREEN 14 — Owner Mobile Workspace (Overview, Cashiers & Tips, Settlements, Business Setup)
 class OwnerWorkspaceScreen extends StatefulWidget {
@@ -150,13 +151,23 @@ class _OwnerWorkspaceScreenState extends State<OwnerWorkspaceScreen> {
                             err = null;
                           });
                           try {
-                            await app.merchantRepo.createCashier(
+                            final created = await app.merchantRepo.createCashier(
                               fullName: nameCtrl.text,
                               phone: phoneCtrl.text,
                               branchId: branchId!,
                             );
                             if (ctx.mounted) Navigator.of(ctx).pop();
                             _loadAll();
+                            final pin = created['initialPin'] as String?;
+                            if (mounted && pin != null && pin.isNotEmpty) {
+                              await showCashierCredentialsDialog(
+                                context,
+                                fullName: (created['fullName'] as String?) ?? nameCtrl.text.trim(),
+                                phone: (created['phone'] as String?) ?? phoneCtrl.text.trim(),
+                                initialPin: pin,
+                                branchName: created['branchName'] as String?,
+                              );
+                            }
                           } catch (e) {
                             setModalState(() {
                               saving = false;
@@ -164,7 +175,7 @@ class _OwnerWorkspaceScreenState extends State<OwnerWorkspaceScreen> {
                             });
                           }
                         },
-                  child: const Text('Invite'),
+                  child: const Text('Create'),
                 ),
               ],
             );

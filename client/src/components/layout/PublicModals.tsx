@@ -1,13 +1,20 @@
-import { CheckCircle2, FileText, Headphones, Smartphone, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FileText,
+  Headphones,
+  Smartphone,
+  X,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { Button } from "../ui/Button";
 
 export type PublicModalKind =
   | null
-  | "merchantLogin"
+  | "becomeMerchant"
   | "contact"
   | "terms"
   | "privacy"
@@ -68,31 +75,131 @@ export function PublicModals({ modal, onClose }: PublicModalsProps) {
           <X className="h-5 w-5" />
         </button>
 
-        {modal === "merchantLogin" && (
+        {modal === "becomeMerchant" && (
           <div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101D2C] text-[#F2A900]">
-              <Smartphone className="h-5 w-5" />
+            <div className="flex items-center gap-3">
+              <img
+                src="/efoy-logo.png"
+                alt="Efoy Pay"
+                className="h-11 w-11 rounded-xl object-cover shadow-xs"
+              />
+              <div>
+                <h3 className="text-lg font-bold text-[#101D2C]">
+                  {t.dialogs.merchantLoginTitle}
+                </h3>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                  {t.dialogs.downloadAppTitle}
+                </p>
+              </div>
             </div>
-            <h3 className="mt-4 text-lg font-bold text-[#101D2C]">
-              {t.dialogs.merchantLoginTitle}
-            </h3>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#64748B]">
+            <p className="mt-3 text-sm leading-relaxed text-[#64748B]">
               {t.dialogs.merchantLoginBody}
             </p>
-            <p className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] p-3.5 text-xs leading-relaxed text-[#17202A]">
+
+            <div className="mt-4 space-y-2.5">
+              {/* Google Play */}
+              {siteConfig.googlePlayUrl ? (
+                <a
+                  href={siteConfig.googlePlayUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#101D2C] px-4 py-3 text-white transition hover:bg-[#192c42]"
+                >
+                  <div className="flex items-center gap-3">
+                    <Smartphone className="h-5 w-5 text-[#F2A900]" />
+                    <div>
+                      <p className="text-xs font-bold">{t.dialogs.googlePlayLabel}</p>
+                      <p className="text-[11px] text-slate-300">{t.dialogs.googlePlaySub}</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#F2A900]">
+                    {t.dialogs.storeOpenBtn}
+                    <ExternalLink className="h-3 w-3" />
+                  </span>
+                </a>
+              ) : (
+                <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C]">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
+                      <Smartphone className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold">{t.dialogs.googlePlayLabel}</p>
+                      <p className="text-[11px] text-[#64748B]">{t.dialogs.googlePlaySub}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
+                    {t.dialogs.storeComingSoon}
+                  </span>
+                </div>
+              )}
+
+              {/* App Store */}
+              {siteConfig.appStoreUrl ? (
+                <a
+                  href={siteConfig.appStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#101D2C] px-4 py-3 text-white transition hover:bg-[#192c42]"
+                >
+                  <div className="flex items-center gap-3">
+                    <Smartphone className="h-5 w-5 text-[#F2A900]" />
+                    <div>
+                      <p className="text-xs font-bold">{t.dialogs.appStoreLabel}</p>
+                      <p className="text-[11px] text-slate-300">{t.dialogs.appStoreSub}</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#F2A900]">
+                    {t.dialogs.storeOpenBtn}
+                    <ExternalLink className="h-3 w-3" />
+                  </span>
+                </a>
+              ) : (
+                <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C]">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
+                      <Smartphone className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold">{t.dialogs.appStoreLabel}</p>
+                      <p className="text-[11px] text-[#64748B]">{t.dialogs.appStoreSub}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
+                    {t.dialogs.storeComingSoon}
+                  </span>
+                </div>
+              )}
+
+              {/* Direct Android APK Download (if configured) */}
+              {siteConfig.androidDownloadUrl && (
+                <a
+                  href={siteConfig.androidDownloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C] transition hover:border-[#F2A900]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
+                      <Download className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold">{t.dialogs.directDownloadLabel}</p>
+                      <p className="text-[11px] text-[#64748B]">{t.dialogs.directDownloadSub}</p>
+                    </div>
+                  </div>
+                  <ExternalLink className="h-4 w-4 text-[#64748B]" />
+                </a>
+              )}
+            </div>
+
+            <p className="mt-3.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] p-3.5 text-xs leading-relaxed text-[#17202A]">
               {t.dialogs.merchantLoginNote}
             </p>
-            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
-              <Button variant="ghost" size="sm" onClick={resetAndClose}>
+            <div className="mt-5 flex justify-end">
+              <Button variant="primary" size="sm" onClick={resetAndClose}>
                 {t.dialogs.close}
               </Button>
-              <Link
-                to={siteConfig.registrationPath}
-                onClick={resetAndClose}
-                className="inline-flex items-center justify-center rounded-lg bg-[#F2A900] px-4 py-2 text-xs font-bold text-[#101D2C] hover:bg-[#d99700]"
-              >
-                {t.nav.becomeMerchant}
-              </Link>
             </div>
           </div>
         )}

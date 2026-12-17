@@ -22,11 +22,13 @@ export function PublicSitePage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#17202A]">
-      <Header onMerchantLoginClick={() => setActiveModal("merchantLogin")} />
+      <Header onBecomeMerchantClick={() => setActiveModal("becomeMerchant")} />
 
       <main>
-        <HeroSection />
-        <MobilePosShowcase />
+        <HeroSection onBecomeMerchantClick={() => setActiveModal("becomeMerchant")} />
+        <MobilePosShowcase
+          onBecomeMerchantClick={() => setActiveModal("becomeMerchant")}
+        />
         <PaymentEcosystem />
         <ProblemSolution />
         <HowItWorks />
@@ -38,7 +40,10 @@ export function PublicSitePage() {
         <PricingSection />
         <SecuritySection />
         <FAQSection />
-        <MerchantCTA onMerchantLoginClick={() => setActiveModal("merchantLogin")} />
+        <MerchantCTA
+          onBecomeMerchantClick={() => setActiveModal("becomeMerchant")}
+          onContactClick={() => setActiveModal("contact")}
+        />
       </main>
 
       <Footer onOpenModal={setActiveModal} />

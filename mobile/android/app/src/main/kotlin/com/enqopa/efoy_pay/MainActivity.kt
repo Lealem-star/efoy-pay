@@ -1,6 +1,8 @@
 package com.enqopa.efoy_pay
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -10,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.enqopa.efoy_pay/biometric"
+    private val shareChannelName = "com.enqopa.efoy_pay/share"
     private val prefsName = "efoy_pay_device_prefs"
     private val allowedAuthenticators =
         BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -17,6 +20,59 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "sendSms" -> {
+                        val phone = call.argument<String>("phone") ?: ""
+                        val message = call.argument<String>("message") ?: ""
+                        try {
+                            val intent = Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.parse("smsto:${Uri.encode(phone)}"),
+                            ).apply {
+                                putExtra("sms_body", message)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "sendWhatsApp" -> {
+                        val rawPhone = call.argument<String>("phone") ?: ""
+                        val digits = rawPhone.replace(Regex("[^0-9]"), "")
+                        val message = call.argument<String>("message") ?: ""
+                        try {
+                            val uri = Uri.parse(
+                                "https://wa.me/$digits?text=${Uri.encode(message)}",
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW, uri)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "shareText" -> {
+                        val subject = call.argument<String>("subject") ?: "Efoy Pay POS Access"
+                        val message = call.argument<String>("message") ?: ""
+                        try {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, subject)
+                                putExtra(Intent.EXTRA_TEXT, message)
+                            }
+                            startActivity(Intent.createChooser(sendIntent, subject))
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

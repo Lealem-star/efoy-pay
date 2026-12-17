@@ -234,6 +234,7 @@ class EfoyHeroCard extends StatelessWidget {
     this.roleBadge,
     this.stats = const [],
     this.compact = false,
+    this.centerBalance = false,
   });
 
   final String greeting;
@@ -245,6 +246,7 @@ class EfoyHeroCard extends StatelessWidget {
   final String? roleBadge;
   final List<EfoyHeroStat> stats;
   final bool compact;
+  final bool centerBalance;
 
   @override
   Widget build(BuildContext context) {
@@ -337,6 +339,9 @@ class EfoyHeroCard extends StatelessWidget {
                   ),
                   SizedBox(height: compact ? 10 : 18),
                   Row(
+                    mainAxisAlignment: centerBalance
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
                     children: [
                       Text(
                         balanceLabel.toUpperCase(),
@@ -365,21 +370,39 @@ class EfoyHeroCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    balanceHidden ? '••••••' : balanceValue,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: compact ? 30 : 34,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                      height: 1.1,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  if (centerBalance)
+                    Center(
+                      child: Text(
+                        balanceHidden ? '••••••' : balanceValue,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: compact ? 30 : 34,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          height: 1.1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      balanceHidden ? '••••••' : balanceValue,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 30 : 34,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 4),
                     Text(
                       subtitle!,
+                      textAlign:
+                          centerBalance ? TextAlign.center : TextAlign.start,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 12,

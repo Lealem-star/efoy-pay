@@ -1,10 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuthSecrets } from "../../config/env.js";
 import { getPrismaClient } from "../../config/prisma.js";
 import {
   LedgerAccountType,
-  NotificationStatus,
   RecordStatus,
   RoleCode,
   UserStatus,
@@ -18,9 +16,22 @@ import {
 } from "../../middleware/auth.js";
 import { AppError } from "../../utils/appError.js";
 import { writeAuditLog } from "../../utils/audit.js";
-import { generateNumericOtp, hashToken } from "../../utils/crypto.js";
-import { maskPhone, normalizeEthiopianPhone } from "../../utils/phone.js";
-import { parseSchema } from "../../utils/validate.js";
+import { generateNumericOtp, hashSecret } from "../../utils/crypto.js";
+import { normalizeEthiopianPhone } from "../../utils/phone.js";
+import { assertValidPinFormat, parseSchema } from "../../utils/validate.js";
+
+function generateInitialPin(): string {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = generateNumericOtp(6);
+    try {
+      assertValidPinFormat(candidate);
+      return candidate;
+    } catch {
+      // Retry if generated sequence matches a weak PIN pattern
+    }
+  }
+  return "482917";
+}
 
 export const staffRouter = Router();
 
@@ -97,12 +108,11 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
     const merchantId = requireMerchantScope(req);
     const body = parseSchema(createStaffSchema, req.body);
     const phone = normalizeEthiopianPhone(body.phone);
-    const { otpPepper } = requireAuthSecrets();
     const prisma = requirePrisma();
 
     const branch = await prisma.branch.findUnique({
       where: { id: body.branchId },
-      select: { id: true, merchantId: true, status: true },
+      select: { id: true, name: true, merchantId: true, status: true },
     });
     if (!branch || branch.merchantId !== merchantId) {
       throw new AppError("Branch not found in your merchant scope", 404, "NOT_FOUND");
@@ -119,9 +129,8 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
       throw new AppError("A user with this phone number already exists", 409, "CONFLICT");
     }
 
-    const inviteOtp = generateNumericOtp(6);
-    const codeHash = hashToken(inviteOtp, otpPepper);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const initialPin = generateInitialPin();
+    const pinHash = await hashSecret(initialPin);
 
     const cashier = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -130,7 +139,8 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
           role: RoleCode.CASHIER,
           fullName: body.fullName,
           phone,
-          status: UserStatus.INVITED,
+          pinHash,
+          status: UserStatus.ACTIVE,
         },
         select: { id: true, fullName: true, phone: true, role: true, status: true },
       });
@@ -168,25 +178,6 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
         },
       });
 
-      await tx.otpChallenge.create({
-        data: {
-          userId: user.id,
-          purpose: "INVITE_SET_PIN",
-          codeHash,
-          expiresAt,
-        },
-      });
-
-      await tx.notification.create({
-        data: {
-          merchantId,
-          recipientPhone: phone,
-          templateKey: "CASHIER_INVITE_PIN",
-          payloadSanitized: { phoneMasked: maskPhone(phone), expiresInHours: 24 },
-          status: NotificationStatus.QUEUED,
-        },
-      });
-
       await writeAuditLog(tx, {
         merchantId,
         actorUserId: req.auth!.userId,
@@ -194,7 +185,7 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
         action: "CASHIER_CREATED",
         entityType: "User",
         entityId: user.id,
-        metadata: { branchId: branch.id },
+        metadata: { branchId: branch.id, credentialDelivery: "OWNER_SHARED_PIN" },
         ipAddress: req.ip ?? null,
       });
 
@@ -206,7 +197,8 @@ staffRouter.post("/staff", authenticate, requireRole(RoleCode.OWNER), requirePer
       data: {
         ...cashier,
         branchId: branch.id,
-        inviteQueued: true,
+        branchName: branch.name,
+        initialPin,
       },
     });
   } catch (err) {
@@ -299,7 +291,7 @@ staffRouter.patch("/staff/:userId", authenticate, requireRole(RoleCode.OWNER), r
 });
 
 staffRouter.post(
-  "/staff/:userId/reset-pin-sms",
+  "/staff/:userId/reset-pin",
   authenticate,
   requireRole(RoleCode.OWNER),
   requirePermission("staff:write"),
@@ -307,58 +299,62 @@ staffRouter.post(
     try {
       const merchantId = requireMerchantScope(req);
       const targetUserId = String(req.params.userId);
-      const { otpPepper } = requireAuthSecrets();
       const prisma = requirePrisma();
 
       const target = await prisma.user.findUnique({
         where: { id: targetUserId },
-        select: { id: true, merchantId: true, role: true, phone: true },
+        select: {
+          id: true,
+          fullName: true,
+          merchantId: true,
+          role: true,
+          phone: true,
+          status: true,
+        },
       });
       if (!target || target.merchantId !== merchantId || target.role !== RoleCode.CASHIER) {
         throw new AppError("Cashier not found in your merchant scope", 404, "NOT_FOUND");
       }
 
-      const otp = generateNumericOtp(6);
-      const codeHash = hashToken(otp, otpPepper);
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      const initialPin = generateInitialPin();
+      const pinHash = await hashSecret(initialPin);
 
       await prisma.$transaction(async (tx) => {
-        await tx.otpChallenge.updateMany({
-          where: { userId: target.id, purpose: "RESET_PIN", consumedAt: null },
-          data: { consumedAt: new Date() },
-        });
-
-        await tx.otpChallenge.create({
+        await tx.user.update({
+          where: { id: target.id },
           data: {
-            userId: target.id,
-            purpose: "RESET_PIN",
-            codeHash,
-            expiresAt,
+            pinHash,
+            failedAttempts: 0,
+            lockedUntil: null,
+            ...(target.status === UserStatus.INACTIVE ? {} : { status: UserStatus.ACTIVE }),
           },
         });
 
-        await tx.notification.create({
-          data: {
-            merchantId,
-            recipientPhone: target.phone,
-            templateKey: "PIN_RESET_OTP",
-            payloadSanitized: { phoneMasked: maskPhone(target.phone), expiresInMinutes: 15 },
-            status: NotificationStatus.QUEUED,
-          },
+        await tx.userSession.updateMany({
+          where: { userId: target.id, revokedAt: null },
+          data: { revokedAt: new Date() },
         });
 
         await writeAuditLog(tx, {
           merchantId,
           actorUserId: req.auth!.userId,
           actorRole: req.auth!.role,
-          action: "CASHIER_PIN_RESET_SENT",
+          action: "CASHIER_PIN_REGENERATED",
           entityType: "User",
           entityId: target.id,
           ipAddress: req.ip ?? null,
         });
       });
 
-      res.status(200).json({ success: true, data: { queued: true } });
+      res.status(200).json({
+        success: true,
+        data: {
+          id: target.id,
+          fullName: target.fullName,
+          phone: target.phone,
+          initialPin,
+        },
+      });
     } catch (err) {
       next(err);
     }

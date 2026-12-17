@@ -6,6 +6,7 @@ import '../core/auth/biometric_service.dart';
 import '../core/errors/app_exception.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/network/api_client.dart';
+import '../core/platform/device_share_service.dart';
 import '../core/storage/biometric_storage.dart';
 import '../core/storage/session_storage.dart';
 import '../core/storage/shared_prefs_session_storage.dart';
@@ -30,10 +31,12 @@ class AppController extends ChangeNotifier {
     ApiClient? apiClient,
     BiometricAuthService? biometricService,
     BiometricPreferenceStorage? biometricStorage,
+    DeviceShareService? shareService,
   })  : _storage = storage ?? LocalFileSessionStorage(),
         _biometricService = biometricService ?? MethodChannelBiometricService(),
         _biometricStorage =
-            biometricStorage ?? AndroidPrefsBiometricStorage() {
+            biometricStorage ?? AndroidPrefsBiometricStorage(),
+        shareService = shareService ?? MethodChannelDeviceShareService() {
     _apiClient = apiClient ??
         ApiClient(
           storage: _storage,
@@ -49,6 +52,7 @@ class AppController extends ChangeNotifier {
   final SessionStorage _storage;
   final BiometricAuthService _biometricService;
   final BiometricPreferenceStorage _biometricStorage;
+  final DeviceShareService shareService;
   late final ApiClient _apiClient;
   late final AuthRepository authRepo;
   late final MerchantRepository merchantRepo;

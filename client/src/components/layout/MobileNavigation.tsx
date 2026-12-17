@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { LinkButton } from "../ui/Button";
+import { Button } from "../ui/Button";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { siteConfig } from "../../config/site";
@@ -15,7 +15,7 @@ interface MobileNavigationProps {
   onClose: () => void;
   navLinks: NavLinkItem[];
   activeId: string;
-  onMerchantLoginClick: () => void;
+  onBecomeMerchantClick: () => void;
 }
 
 export function MobileNavigation({
@@ -23,7 +23,7 @@ export function MobileNavigation({
   onClose,
   navLinks,
   activeId,
-  onMerchantLoginClick,
+  onBecomeMerchantClick,
 }: MobileNavigationProps) {
   const { t } = useLanguage();
 
@@ -38,9 +38,11 @@ export function MobileNavigation({
       <div className="fixed inset-y-0 right-0 flex w-full max-w-xs flex-col bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#101D2C] font-extrabold text-[#F2A900]">
-              E
-            </div>
+            <img
+              src="/efoy-logo.png"
+              alt="Efoy Pay"
+              className="h-8 w-8 rounded-lg object-cover"
+            />
             <span className="text-sm font-bold tracking-wide text-[#101D2C]">
               {siteConfig.brandName}
             </span>
@@ -83,36 +85,18 @@ export function MobileNavigation({
             <LanguageSwitcher compact />
           </div>
 
-          {siteConfig.merchantLoginUrl ? (
-            <LinkButton
-              to={siteConfig.merchantLoginUrl}
-              variant="ghost"
-              size="md"
-              className="w-full"
-            >
-              {t.nav.merchantLogin}
-            </LinkButton>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onMerchantLoginClick();
-              }}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#17202A] hover:border-[#101D2C]"
-            >
-              {t.nav.merchantLogin}
-            </button>
-          )}
-
-          <LinkButton
-            to={siteConfig.registrationPath}
+          <Button
+            type="button"
             variant="primary"
             size="md"
             className="w-full"
+            onClick={() => {
+              onClose();
+              onBecomeMerchantClick();
+            }}
           >
             {t.nav.becomeMerchant}
-          </LinkButton>
+          </Button>
         </div>
       </div>
     </div>

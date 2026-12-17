@@ -15,7 +15,7 @@ export const translations = {
       pricing: "Pricing",
       about: "About",
       merchantLogin: "Merchant Login",
-      becomeMerchant: "Become a Merchant",
+      becomeMerchant: "Download the App",
       menuLabel: "Toggle navigation menu",
     },
     hero: {
@@ -23,7 +23,7 @@ export const translations = {
       headline: "Accept Payments. Focus on Growing Your Business.",
       description:
         "Efoy Pay brings digital payment acceptance directly to your business through an easy-to-use mobile POS application. Let your cashiers initiate payments, let customers authorize securely, and manage your business transactions from one platform.",
-      primaryCta: "Become a Merchant",
+      primaryCta: "Download the App",
       secondaryCta: "Explore the App",
       supportingMessage:
         "One platform. Multiple payment options. Simpler business payments.",
@@ -84,7 +84,7 @@ export const translations = {
           points: [
             "Add multiple catalog and custom items to one sale",
             "Exact ETB amount entry with automatic cart subtotals",
-            "Transparent 1.5% customer-paid digital fee display",
+            "Transparent commission & fee breakdown before confirmation",
           ],
         },
         {
@@ -365,38 +365,66 @@ export const translations = {
       previewTitle: "Clear Separation of Funds",
       previewItems: [
         { label: "Merchant Sale Proceeds", value: "100% to Business" },
-        { label: "Platform Fee (1.5% illustrative)", value: "Paid by Customer" },
+        { label: "Standard Commission", value: "1% Baseline (Flexible Tiers)" },
         { label: "Customer Wallet PIN", value: "Handled Strictly by Provider" },
       ],
     },
     pricing: {
       eyebrow: "PRICING",
-      heading: "Simple and Transparent Transaction Pricing.",
+      heading: "Flexible, Volume-Ready Transaction Pricing.",
       subheading:
-        "Efoy Pay operates on a commission-based model. The agreed platform fee is 1.5%, paid by the customer, subject to final commercial validation.",
-      exampleLabel: "Illustrative Example",
+        "Transparent pricing structured around your business size and monthly transaction volume, starting from a 1% standard rate.",
+      rateBadge: "From 1%",
+      exampleLabel: "Standard 1% Example",
       exampleRows: [
         { label: "Transaction amount", value: "ETB 1,000" },
-        { label: "Efoy Pay fee (1.5%)", value: "ETB 15" },
-        { label: "Customer total", value: "ETB 1,015" },
+        { label: "Standard commission (1%)", value: "ETB 10" },
+        { label: "Customer total", value: "ETB 1,010" },
         { label: "Merchant proceeds", value: "ETB 1,000" },
       ],
-      details: [
+      exampleNote:
+        "Illustrative customer-paid 1% standard rate. Final commercial rates and flat-fee arrangements are confirmed during merchant onboarding.",
+      tiersTitle: "Commercial Pricing Options",
+      tiers: [
         {
-          title: "How the fee is calculated",
-          text: "Calculated strictly as a transparent percentage on the eligible order base amount (excluding separate tips or separately configured tax).",
+          name: "Standard Commission",
+          rate: "1% per transaction",
+          text: "Simple standard commission rate per digital transaction for retail stores, cafés, and service businesses.",
         },
         {
-          title: "Who pays the fee",
-          text: "Under the agreed platform model, the 1.5% Efoy Pay fee is added for the customer at digital checkout rather than deducted from merchant revenue.",
+          name: "Large Businesses",
+          rate: "1% · Volume plan",
+          text: "Tailored commercial package built around the 1% baseline for established high-throughput businesses.",
         },
         {
-          title: "What the merchant receives",
-          text: "The merchant retains 100% of the eligible transaction amount (ETB 1,000 in the illustrative example above).",
+          name: "Standard Flat Fee",
+          rate: "Fixed per transaction",
+          text: "Predictable flat-fee transaction structure designed for qualifying everyday merchants.",
         },
         {
-          title: "Settlement & additional charges",
-          text: "Settlement schedules and any underlying payment provider or bank disbursement fees are finalized during merchant commercial onboarding and subject to provider validation.",
+          name: "Major High-Volume Businesses",
+          rate: "Preferential flat fee",
+          text: "Dedicated high-volume flat-fee pricing for major enterprises processing large daily transaction counts.",
+        },
+        {
+          name: "Strategic Partnerships",
+          rate: "Up to 2% · Custom terms",
+          text: "Flexible commercial partnership pricing up to 2% tailored for multi-branch networks and strategic partners.",
+        },
+      ],
+      benefitsTitle: "Included Commercial Capabilities",
+      benefits: [
+        {
+          title: "Real-Time Settlement Options",
+          text: "Real-time transaction settlement availability, subject to the agreed commercial setup and supported banking arrangements.",
+        },
+        {
+          title: "Digital Tipping Support",
+          text: "Allows customers to tip waiters and cashiers conveniently through digital payments, subject to supported product setup.",
+        },
+        {
+          title: "Flexible Integration & Setup",
+          text: "Payment workflows and fee configurations tailored to your business structure and transaction volume.",
         },
       ],
     },
@@ -470,7 +498,7 @@ export const translations = {
         },
         {
           q: "How much does Efoy Pay charge?",
-          a: "Efoy Pay uses a commission-based model with an agreed platform fee of 1.5% paid by the customer at checkout (subject to final commercial validation). For example, on a ETB 1,000 sale, the illustrative Efoy Pay fee is ETB 15, the customer pays ETB 1,015, and merchant proceeds are ETB 1,000.",
+          a: "Efoy Pay offers flexible pricing options based on business size and transaction volume, starting at a standard 1% commission per transaction (e.g., on an ETB 1,000 sale, the illustrative 1% fee is ETB 10, customer total is ETB 1,010, and merchant proceeds are ETB 1,000). Volume flat-fee plans and custom partnership terms up to 2% are also available during onboarding.",
         },
         {
           q: "How do merchants receive their money?",
@@ -494,8 +522,8 @@ export const translations = {
       headline: "Ready to Make Payments Easier?",
       description:
         "Bring your business into a simpler digital payment experience with Efoy Pay.",
-      primary: "Become a Merchant",
-      secondary: "Merchant Login",
+      primary: "Download the App",
+      secondary: "Contact Support",
     },
     footer: {
       tagline: "ONE PLATFORM. MULTIPLE PAYMENT METHODS. SIMPLER BUSINESS PAYMENTS.",
@@ -522,11 +550,20 @@ export const translations = {
     },
     dialogs: {
       close: "Close",
-      merchantLoginTitle: "Merchant & Cashier Access",
+      merchantLoginTitle: "Download the Efoy Pay App",
       merchantLoginBody:
-        "Efoy Pay merchant owner and cashier operations run inside the dedicated Efoy Pay Mobile App, while this web portal hosts our public website and System Administrator console (/admin).",
+        "Merchant registration, owner management, and cashier POS operations run inside the dedicated Efoy Pay Mobile App. Download the app to register your business and start accepting digital payments.",
+      downloadAppTitle: "Efoy Pay Mobile App",
+      googlePlayLabel: "Google Play",
+      googlePlaySub: "Android 8.0+ Devices",
+      appStoreLabel: "App Store",
+      appStoreSub: "iPhone & iPad",
+      directDownloadLabel: "Direct Android Installer (APK)",
+      directDownloadSub: "Provided directly upon merchant activation",
+      storeOpenBtn: "Download",
+      storeComingSoon: "Available Soon",
       merchantLoginNote:
-        "Not registered yet? Submit your business onboarding application first so our team can verify and activate your merchant account.",
+        "Open the Efoy Pay mobile app and tap \"Create owner account\" to submit your business onboarding request directly from your phone.",
       contactTitle: "Contact Efoy Pay Support",
       contactBody:
         "Need onboarding guidance or need to report a payment discrepancy? Share your inquiry using the contact form below or configure VITE_SUPPORT_EMAIL / VITE_SUPPORT_PHONE for direct deployment links.",
@@ -562,7 +599,7 @@ export const translations = {
       pricing: "ዋጋ",
       about: "ስለ እኛ",
       merchantLogin: "የነጋዴ መግቢያ",
-      becomeMerchant: "ነጋዴ ይሁኑ",
+      becomeMerchant: "መተግበሪያውን ያውርዱ",
       menuLabel: "ማውጫ ክፈት ወይም ዝጋ",
     },
     hero: {
@@ -570,7 +607,7 @@ export const translations = {
       headline: "ክፍያዎችን ይቀበሉ። ንግድዎን በማሳደግ ላይ ያተኩሩ።",
       description:
         "እፎይ ፔይ (Efoy Pay) ለመጠቀም ቀላል በሆነ የሞባይል POS መተግበሪያ ዲጂታል ክፍያ መቀበልን በቀጥታ ወደ ንግድዎ ያመጣል። ካሸሮችዎ ክፍያ እንዲጠይቁ፣ ደንበኞች በደህንነት እንዲያረጋግጡ እና ግብይቶችዎን ከአንድ መድረክ እንዲያስተዳድሩ ያስችላል።",
-      primaryCta: "ነጋዴ ይሁኑ",
+      primaryCta: "መተግበሪያውን ያውርዱ",
       secondaryCta: "መተግበሪያውን ይመልከቱ",
       supportingMessage: "አንድ መድረክ። ብዙ የክፍያ አማራጮች። ቀላል የንግድ ክፍያዎች።",
       phoneCaptions: {
@@ -630,7 +667,7 @@ export const translations = {
           points: [
             "የዝርዝር እና የአንድ ጊዜ እቃዎችን በአንድ ግብይት ማጣመር",
             "ትክክለኛ የብር ድምር እና ፈጣን ጋሪ ማስተካከያ",
-            "1.5% የእፎይ ፔይ የዲጂታል ክፍያ ለደንበኛ በግልጽ ይታያል",
+            "የዲጂታል ኮሚሽን እና የክፍያ ዝርዝር በግልጽ ይታያል",
           ],
         },
         {
@@ -905,38 +942,66 @@ export const translations = {
       previewTitle: "ግልጽ የገንዘብ መለያየት",
       previewItems: [
         { label: "የንግዱ ሽያጭ ገቢ", value: "100% ለነጋዴው" },
-        { label: "የመድረክ ክፍያ (1.5% ምሳሌ)", value: "በደንበኛ የሚከፈል" },
+        { label: "መደበኛ ኮሚሽን", value: "ከ1% ጀምሮ (ተለዋዋጭ)" },
         { label: "የደንበኛ ዋሌት PIN", value: "በአቅራቢው ብቻ የሚስተናገድ" },
       ],
     },
     pricing: {
       eyebrow: "የዋጋ አወጣጥ",
-      heading: "ቀላል እና ግልጽ የግብይት ክፍያ።",
+      heading: "በንግድዎ መጠን ላይ የተመሰረተ ተለዋዋጭ ዋጋ።",
       subheading:
-        "እፎይ ፔይ በኮሚሽን ላይ የተመሰረተ ሞዴል ይጠቀማል። የተስማማበት የመድረክ ክፍያ 1.5% ሲሆን በደንበኛ የሚከፈል እና በመጨረሻ የንግድ ማረጋገጫ የሚጸና ነው።",
-      exampleLabel: "ምሳሌያዊ ስሌት (ለማሳያ)",
+        "እንደ ንግድዎ ፍላጎት እና የግብይት መጠን ከ1% መደበኛ ተመን ጀምሮ ተለዋዋጭ የኮሚሽን እና የቋሚ ክፍያ አማራጮችን እናቀርባለን።",
+      rateBadge: "ከ1% ጀምሮ",
+      exampleLabel: "የመደበኛ 1% ምሳሌ",
       exampleRows: [
         { label: "የግብይቱ መጠን", value: "ETB 1,000" },
-        { label: "የእፎይ ፔይ ክፍያ (1.5%)", value: "ETB 15" },
-        { label: "ደንበኛው የሚከፍለው ጠቅላላ", value: "ETB 1,015" },
+        { label: "መደበኛ ኮሚሽን (1%)", value: "ETB 10" },
+        { label: "ደንበኛው የሚከፍለው ጠቅላላ", value: "ETB 1,010" },
         { label: "ለነጋዴው የሚደርሰው ገቢ", value: "ETB 1,000" },
       ],
-      details: [
+      exampleNote:
+        "ለማሳያ የቀረበ የ1% መደበኛ ተመን ምሳሌ። የመጨረሻው የክፍያ ተመን እና ቋሚ ክፍያ ስምምነት በንግድ Onboarding ወቅት ይወሰናል።",
+      tiersTitle: "የንግድ የክፍያ አማራጮች",
+      tiers: [
         {
-          title: "ክፍያው እንዴት ይሰላል?",
-          text: "በመደበኛ የትዕዛዝ ዋጋ ላይ ብቻ በግልጽ መቶኛ ይሰላል (የተለየ ቲፕ እና የተለየ ታክስ ሳይጨምር)።",
+          name: "መደበኛ ኮሚሽን (Standard)",
+          rate: "በግብይት 1%",
+          text: "ለመደበኛ ንግዶች እና አገልግሎት ሰጪዎች በእያንዳንዱ ግብይት 1% መደበኛ የኮሚሽን ተመን።",
         },
         {
-          title: "ክፍያውን ማን ይከፍላል?",
-          text: "በስምምነቱ መሰረት 1.5% የእፎይ ፔይ ክፍያ ከነጋዴው ገቢ ሳይቀነስ በዲጂታል ክፍያ ወቅት ለደንበኛው ይታከላል።",
+          name: "ትላልቅ ንግዶች (Large Businesses)",
+          rate: "1% · ለከፍተኛ ግብይት",
+          text: "ከፍተኛ ግብይት ላላቸው ትላልቅ ንግዶች በ1% መሰረት የተዘጋጀ ተመጣጣኝ የንግድ አማራጭ።",
         },
         {
-          title: "ነጋዴው ምን ያገኛል?",
-          text: "ነጋዴው 100% የሽያጭ ዋጋውን (ከላይ ባለው ምሳሌ ETB 1,000) ሙሉ በሙሉ ይቀበላል።",
+          name: "መደበኛ ቋሚ ክፍያ (Standard Flat Fee)",
+          rate: "ቋሚ የግብይት ክፍያ",
+          text: "ለግብይቶች በቋሚ የብር መጠን የሚሰላ ግልጽ እና ተገማች የክፍያ አማራጭ።",
         },
         {
-          title: "Settlement እና ተጨማሪ ክፍያዎች",
-          text: "የSettlement የጊዜ ሰሌዳ እና ማንኛውም የክፍያ አቅራቢ ወይም የባንክ ወጪ በንግድ ምዝገባ ወቅት እና በአቅራቢው ስምምነት ይረጋገጣሉ።",
+          name: "ከፍተኛ መጠን ያላቸው ድርጅቶች",
+          rate: "ልዩ ቋሚ ክፍያ",
+          text: "ከፍተኛ የዕለት ተዕለት ግብይት ላላቸው ትላልቅ ድርጅቶች የተዘጋጀ ልዩ የቋሚ ክፍያ ፓኬጅ።",
+        },
+        {
+          name: "ስትራቴጂካዊ አጋርነቶች",
+          rate: "እስከ 2% · ልዩ ስምምነት",
+          text: "ለብዙ ቅርንጫፍ አውታረ መረቦች እና ስትራቴጂካዊ አጋሮች እስከ 2% ድረስ የሚዘጋጅ ተለዋዋጭ ስምምነት።",
+        },
+      ],
+      benefitsTitle: "ተጨማሪ የንግድ ጥቅሞች",
+      benefits: [
+        {
+          title: "ቀጥተኛ (Real-Time) የገንዘብ ማስተላለፊያ አማራጭ",
+          text: "በተስማማበት አሰራር እና በሚደገፉ የባንክ ዝግጅቶች መሰረት ቀጥተኛ የግብይት ማወራረጃ (Settlement) አማራጮች።",
+        },
+        {
+          title: "ዲጂታል ቲፕ (Digital Tipping)",
+          text: "ደንበኞች በዲጂታል ክፍያ ለአስተናጋጆች እና ካሸሮች በቀላሉ ቲፕ እንዲሰጡ ያስችላል (በምርቱ ስምምነት መሰረት ከንግድ ገቢ ተለይቶ ይያዛል)።",
+        },
+        {
+          title: "ተለዋዋጭ የክፍያ ውህደት",
+          text: "ለንግድዎ አሰራር እና ፍላጎት የተመቻቸ የዲጂታል ክፍያ አቀባበል እና አስተዳደር።",
         },
       ],
     },
@@ -1010,7 +1075,7 @@ export const translations = {
         },
         {
           q: "እፎይ ፔይ ምን ያህል ክፍያ ያስከፍላል?",
-          a: "እፎይ ፔይ 1.5% የኮሚሽን ክፍያ በደንበኛው ላይ (በመጨረሻ የንግድ ማረጋገጫ የሚጸና) ይጠቀማል። ለምሳሌ በETB 1,000 ሽያጭ ላይ ምሳሌያዊው የእፎይ ፔይ ክፍያ ETB 15፣ ደንበኛው የሚከፍለው ETB 1,015 ሲሆን ለነጋዴው የሚደርሰው ETB 1,000 ነው።",
+          a: "እፎይ ፔይ እንደ ንግድዎ መጠን ከ1% መደበኛ ኮሚሽን ጀምሮ ተለዋዋጭ አማራጮችን ያቀርባል (ለምሳሌ በETB 1,000 ሽያጭ ETB 10 ክፍያ፣ ጠቅላላ ETB 1,010 ሆኖ ለነጋዴው ETB 1,000 ይደርሳል)። ለትላልቅ ድርጅቶች የቋሚ ክፍያ አማራጮች እና እስከ 2% የሚደርሱ ልዩ የአጋርነት ስምምነቶች በOnboarding ወቅት ይዘጋጃሉ።",
         },
         {
           q: "ነጋዴዎች ገንዘባቸውን እንዴት ይቀበላሉ?",
@@ -1033,8 +1098,8 @@ export const translations = {
     cta: {
       headline: "ክፍያን ለንግድዎ ማቅለል ይፈልጋሉ?",
       description: "ከእፎይ ፔይ ጋር የንግድዎን የክፍያ ሂደት ዘመናዊና ቀላል ያድርጉ።",
-      primary: "ነጋዴ ይሁኑ",
-      secondary: "የነጋዴ መግቢያ",
+      primary: "መተግበሪያውን ያውርዱ",
+      secondary: "ድጋፍን ያግኙ",
     },
     footer: {
       tagline: "አንድ መድረክ። ብዙ የክፍያ መንገዶች። ለንግድ ቀላል ክፍያዎች።",
@@ -1061,11 +1126,20 @@ export const translations = {
     },
     dialogs: {
       close: "ዝጋ",
-      merchantLoginTitle: "የነጋዴ እና የካሸር መዳረሻ",
+      merchantLoginTitle: "የእፎይ ፔይ መተግበሪያን ያውርዱ",
       merchantLoginBody:
-        "የእፎይ ፔይ ነጋዴዎች እና ካሸሮች የዕለት ተዕለት ስራቸውን የሚያከናውኑት በተዘጋጀው የእፎይ ፔይ ሞባይል አፕ ውስጥ ነው፤ ይህ የዌብ ፖርታል ለይፋዊ ድረ-ገጽ እና ለSystem Admin (/admin) ብቻ የተወሰነ ነው።",
+        "የነጋዴ ምዝገባ፣ የንግድ ባለቤት መቆጣጠሪያ እና የካሸር POS ስራዎች በሙሉ የሚከናወኑት በተዘጋጀው የእፎይ ፔይ ሞባይል መተግበሪያ ውስጥ ነው። ንግድዎን ለመመዝገብ እና ክፍያ መቀበል ለመጀመር መተግበሪያውን ያውርዱ።",
+      downloadAppTitle: "እፎይ ፔይ ሞባይል መተግበሪያ",
+      googlePlayLabel: "Google Play",
+      googlePlaySub: "ለአንድሮይድ 8.0+ ስልኮች",
+      appStoreLabel: "App Store",
+      appStoreSub: "ለiPhone እና iPad",
+      directDownloadLabel: "ቀጥተኛ የአንድሮይድ መጫኛ (APK)",
+      directDownloadSub: "መለያዎ ሲጸድቅ በቀጥታ ይላክልዎታል",
+      storeOpenBtn: "አውርድ",
+      storeComingSoon: "በቅርቡ ይገኛል",
       merchantLoginNote:
-        "ገና አልተመዘገቡም? በመጀመሪያ የንግድ ማመልከቻዎን ያስገቡ እና ቡድናችን ሲያጸድቅዎ መጠቀም ይጀምሩ።",
+        "የእፎይ ፔይ ሞባይል መተግበሪያን ይክፈቱና \"የባለቤት መለያ ይፍጠሩ\" የሚለውን በመንካት የንግድ ማመልከቻዎን በቀጥታ ከስልክዎ ያስገቡ።",
       contactTitle: "የእፎይ ፔይ ድጋፍን ያግኙ",
       contactBody:
         "ስለ ምዝገባ ጥያቄ ወይም የክፍያ ጉዳይ ካለዎት ከታች መልዕክትዎን ያዘጋጁ። የድጋፍ ኢሜይል በEnvironment Configuration (VITE_SUPPORT_EMAIL) ይገናኛል።",

@@ -1,13 +1,12 @@
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
-import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import {
   EfoyMobileScreen,
   type MobileScreenId,
 } from "../mobile-showcase/EfoyMobileScreens";
 import { PhoneFrame } from "../mobile-showcase/PhoneFrame";
-import { LinkButton } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { SectionHeading } from "../ui/SectionHeading";
 
 const DARK_SCREENS = new Set<MobileScreenId>([
@@ -15,7 +14,11 @@ const DARK_SCREENS = new Set<MobileScreenId>([
   "paymentSuccess",
 ]);
 
-export function MobilePosShowcase() {
+export function MobilePosShowcase({
+  onBecomeMerchantClick,
+}: {
+  onBecomeMerchantClick: () => void;
+}) {
   const { t } = useLanguage();
   const [selectedId, setSelectedId] = useState<MobileScreenId>("posHome");
 
@@ -101,14 +104,15 @@ export function MobilePosShowcase() {
             </ul>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <LinkButton
-                to={siteConfig.registrationPath}
+              <Button
+                type="button"
                 variant="primary"
                 size="lg"
+                onClick={onBecomeMerchantClick}
               >
                 {t.hero.primaryCta}
                 <ArrowRight className="h-4 w-4" />
-              </LinkButton>
+              </Button>
               <LinkButton to="#app-gallery" variant="ghost" size="lg">
                 {t.appGallery.eyebrow}
               </LinkButton>

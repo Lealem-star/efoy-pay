@@ -1,11 +1,14 @@
 import { ArrowRight, Smartphone } from "lucide-react";
-import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { EfoyMobileScreen } from "../mobile-showcase/EfoyMobileScreens";
 import { PhoneFrame } from "../mobile-showcase/PhoneFrame";
-import { LinkButton } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 
-export function HeroSection() {
+export function HeroSection({
+  onBecomeMerchantClick,
+}: {
+  onBecomeMerchantClick: () => void;
+}) {
   const { t } = useLanguage();
 
   return (
@@ -33,14 +36,15 @@ export function HeroSection() {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
-            <LinkButton
-              to={siteConfig.registrationPath}
+            <Button
+              type="button"
               variant="primary"
               size="lg"
+              onClick={onBecomeMerchantClick}
             >
               {t.hero.primaryCta}
               <ArrowRight className="h-4 w-4" />
-            </LinkButton>
+            </Button>
 
             <LinkButton to="#mobile-pos" variant="outlineLight" size="lg">
               {t.hero.secondaryCta}

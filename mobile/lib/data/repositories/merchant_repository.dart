@@ -198,6 +198,12 @@ class MerchantRepository {
     return data;
   }
 
+  Future<Map<String, dynamic>> resetCashierPin(String userId) async {
+    final data = await _api.postData('/staff/$userId/reset-pin')
+        as Map<String, dynamic>;
+    return data;
+  }
+
   Future<StaffMember> updateCashierStatus({
     required String userId,
     required String status,

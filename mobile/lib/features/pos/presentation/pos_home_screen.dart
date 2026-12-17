@@ -102,7 +102,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
     BigInt salesTodaySantim = BigInt.zero;
     BigInt cashTodaySantim = BigInt.zero;
     BigInt tipsTodaySantim = BigInt.zero;
-    int paidCountToday = 0;
 
     for (final order in controller.recentOrders) {
       final local = order.createdAt.toLocal();
@@ -110,7 +109,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           local.month == now.month &&
           local.day == now.day;
       if (isToday && order.status == 'PAID') {
-        paidCountToday++;
         salesTodaySantim += order.baseAmountSantim;
         tipsTodaySantim += order.tipAmountSantim;
         if (order.settledProviderCode == 'CASH') {
@@ -279,29 +277,11 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             if (controller.branches.length > 1 && user.isOwner) ...[
               _BranchSelectorBar(controller: controller),
               const SizedBox(height: 12),
-            ] else if (controller.selectedBranch != null) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Icon(Icons.store_mall_directory_outlined,
-                        size: 16, color: muted),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${controller.selectedBranch!.name} (${controller.selectedBranch!.code})',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
             EfoyHeroCard(
               greeting: '${s.t('hello')}, ${user.fullName} (${user.role})',
               roleBadge: user.isOwner ? 'OWNER' : null,
+              centerBalance: !user.isOwner,
               balanceLabel: user.isOwner
                   ? s.t('business_balance')
                   : s.t('tips_balance'),
@@ -322,10 +302,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                 EfoyHeroStat(
                   label: s.t('sales_today'),
                   value: EtbFormatter.formatAmount(salesTodaySantim),
-                ),
-                EfoyHeroStat(
-                  label: 'Paid Orders',
-                  value: '$paidCountToday',
                 ),
               ],
             ),
@@ -371,57 +347,26 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            // Primary POS Actions
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final newSaleBtn = ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const SalesCatalogScreen(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.point_of_sale_rounded),
-                  label: Text(s.t('new_sale'), overflow: TextOverflow.ellipsis),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: EfoyColors.navy,
-                    foregroundColor: EfoyColors.surface,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+            // Primary POS Action — centered One-Time Sale pill
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () => showOneTimeSaleDialog(context),
+                icon: const Icon(
+                  Icons.add_circle_outline,
+                  color: EfoyColors.emerald,
+                ),
+                label: Text(
+                  s.t('one_time_sale'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: EfoyColors.surfaceOf(context),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 22,
                   ),
-                );
-                final oneTimeBtn = OutlinedButton.icon(
-                  onPressed: () => showOneTimeSaleDialog(context),
-                  icon: const Icon(Icons.add_circle_outline,
-                      color: EfoyColors.emerald),
-                  label: Text(
-                    s.t('one_time_sale'),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: EfoyColors.surfaceOf(context),
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-                  ),
-                );
-
-                if (constraints.maxWidth < 340) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      newSaleBtn,
-                      const SizedBox(height: 10),
-                      oneTimeBtn,
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(flex: 2, child: newSaleBtn),
-                    const SizedBox(width: 10),
-                    Expanded(child: oneTimeBtn),
-                  ],
-                );
-              },
+                ),
+              ),
             ),
             if (cats.isNotEmpty) ...[
               const SizedBox(height: 18),
@@ -462,7 +407,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 10,
-                    childAspectRatio: 2.25,
+                    mainAxisExtent: 74,
                   ),
                   itemBuilder: (ctx, i) {
                     final item = quickItems[i];
@@ -476,7 +421,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 10,
+                            vertical: 8,
                           ),
                           child: Row(
                             children: [

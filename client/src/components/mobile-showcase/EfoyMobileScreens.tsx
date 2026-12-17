@@ -104,7 +104,7 @@ const LABELS: Record<"en" | "am", ScreenLabels> = {
     recentTx: "Recent Transactions",
     viewSale: "1 | View Sale",
     oneTimeSub:
-      "For negotiated or off-catalog items. 1.5% Efoy Pay fee adds on top for customer on digital sales.",
+      "For negotiated or off-catalog items. Applicable commission fees add transparently at checkout.",
     itemName: "Item name",
     saleAmount: "Sale amount (ETB)",
     cancel: "Cancel",
@@ -114,7 +114,7 @@ const LABELS: Record<"en" | "am", ScreenLabels> = {
     payMethod: "Payment method",
     customerPhone: "Customer phone (09...)",
     tipOptional: "Tip Amount (Optional)",
-    efoyFee: "Efoy Pay Fee (1.5%)",
+    efoyFee: "Standard Fee (1%)",
     customerTotal: "Customer Total",
     sendPrompt: "Send payment prompt",
     pinNotice: "Customer confirms with provider PIN on their own phone.",
@@ -158,7 +158,7 @@ const LABELS: Record<"en" | "am", ScreenLabels> = {
     recentTx: "የቅርብ ግብይቶች",
     viewSale: "1 | ሽያጭ ይመልከቱ",
     oneTimeSub:
-      "ከዝርዝር ውጭ ለሚሸጡ እቃዎች። 1.5% የእፎይ ፔይ ክፍያ በዲጂታል ሽያጭ ላይ ለደንበኛ ይታከላል።",
+      "ከዝርዝር ውጭ ለሚሸጡ እቃዎች። የሚመለከተው የኮሚሽን ክፍያ በዲጂታል ሽያጭ ላይ በግልጽ ይታከላል።",
     itemName: "የእቃው ስም",
     saleAmount: "መጠን (ብር)",
     cancel: "ሰርዝ",
@@ -168,7 +168,7 @@ const LABELS: Record<"en" | "am", ScreenLabels> = {
     payMethod: "የክፍያ ዘዴ",
     customerPhone: "የደንበኛ ስልክ (09...)",
     tipOptional: "ቲፕ (አማራጭ)",
-    efoyFee: "የእፎይ ፔይ ክፍያ (1.5%)",
+    efoyFee: "መደበኛ ክፍያ (1%)",
     customerTotal: "ደንበኛ የሚከፍለው",
     sendPrompt: "የክፍያ ጥያቄ ላክ",
     pinNotice: "ደንበኛው በራሱ ስልክ ላይ በአቅራቢው PIN ያረጋግጣል።",
@@ -406,7 +406,7 @@ export function EfoyMobileScreen({
                   <p className="text-[8px] text-slate-500">Telebirr · 1 item</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-[#101D2C]">1,015.00 ETB</p>
+                  <p className="font-bold text-[#101D2C]">1,010.00 ETB</p>
                   <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[7.5px] font-bold text-emerald-700">
                     {l.paidBadge}
                   </span>
@@ -486,11 +486,11 @@ export function EfoyMobileScreen({
             </div>
             <div className="mt-1 flex justify-between text-slate-300">
               <span>{l.efoyFee}</span>
-              <span className="font-mono text-[#F2A900]">+15.00 ETB</span>
+              <span className="font-mono text-[#F2A900]">+10.00 ETB</span>
             </div>
             <div className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 font-bold text-white">
               <span>{l.customerTotal}</span>
-              <span className="font-mono text-emerald-400">1,015.00 ETB</span>
+              <span className="font-mono text-emerald-400">1,010.00 ETB</span>
             </div>
           </div>
 
@@ -555,7 +555,7 @@ export function EfoyMobileScreen({
 
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3 text-left text-[9.5px]">
             <p className="text-center font-mono text-lg font-extrabold text-[#F2A900]">
-              1,015.00 ETB
+              1,010.00 ETB
             </p>
             <div className="mt-2.5 space-y-1.5 border-t border-white/10 pt-2">
               <div className="flex justify-between">
@@ -618,7 +618,7 @@ export function EfoyMobileScreen({
             </div>
             <div className="flex justify-between">
               <span>{l.efoyFee}</span>
-              <span className="font-mono">15.00 ETB</span>
+              <span className="font-mono">10.00 ETB</span>
             </div>
             <div className="flex justify-between">
               <span>Method</span>
@@ -626,7 +626,7 @@ export function EfoyMobileScreen({
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-1.5 text-[10.5px] font-extrabold text-[#101D2C]">
               <span>{l.customerTotal}</span>
-              <span className="font-mono text-emerald-700">1,015.00 ETB</span>
+              <span className="font-mono text-emerald-700">1,010.00 ETB</span>
             </div>
           </div>
         </div>
@@ -703,7 +703,7 @@ export function EfoyMobileScreen({
           <div className="space-y-1">
             <div className="flex justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9px]">
               <span className="font-bold text-[#101D2C]">#EFY-1042 · Telebirr</span>
-              <span className="font-mono font-bold text-emerald-700">1,015.00 ETB</span>
+              <span className="font-mono font-bold text-emerald-700">1,010.00 ETB</span>
             </div>
             <div className="flex justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9px]">
               <span className="font-bold text-[#101D2C]">#EFY-1041 · Cash</span>

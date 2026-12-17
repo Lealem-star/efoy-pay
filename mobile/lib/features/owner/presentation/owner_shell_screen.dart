@@ -14,6 +14,7 @@ import '../../pos/presentation/receipt_screen.dart';
 import '../../profile/presentation/mobile_settings_screen.dart';
 import '../../shared/efoy_widgets.dart';
 import '../../shared/sales_analytics_view.dart';
+import 'cashier_credentials_dialog.dart';
 
 /// 5-Tab Business Owner Shell (Home, Sales, Wallet, Team, Catalog)
 /// matching the Efoy Pay mobile design system and workflow.
@@ -196,7 +197,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Cashiers receive an SMS activation OTP to set their own 4–10 digit POS PIN.',
+                  'An initial 6-digit POS PIN will be generated so you can copy it or send it to the cashier via SMS or WhatsApp.',
                   style: TextStyle(fontSize: 12, color: EfoyColors.textSecondary),
                 ),
               ],
@@ -217,18 +218,25 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                         err = null;
                       });
                       try {
-                        await c.merchantRepo.createCashier(
+                        final created = await c.merchantRepo.createCashier(
                           fullName: nameCtrl.text,
                           phone: phoneCtrl.text,
                           branchId: branchId!,
                         );
                         await c.refreshHomeData(silent: true);
+                        final selectedBranchName = c.branches
+                            .where((b) => b.id == branchId)
+                            .map((b) => b.name)
+                            .firstOrNull;
                         if (ctx.mounted) Navigator.of(ctx).pop();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Cashier invited and tip wallet provisioned.'),
-                            ),
+                        final initialPin = created['initialPin'] as String?;
+                        if (mounted && initialPin != null && initialPin.isNotEmpty) {
+                          await showCashierCredentialsDialog(
+                            context,
+                            fullName: (created['fullName'] as String?) ?? nameCtrl.text.trim(),
+                            phone: (created['phone'] as String?) ?? phoneCtrl.text.trim(),
+                            initialPin: initialPin,
+                            branchName: (created['branchName'] as String?) ?? selectedBranchName,
                           );
                         }
                       } catch (e) {
@@ -2006,6 +2014,38 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   );
                 },
                 child: const Text('View sales report'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final app = context.read<AppController>();
+                  try {
+                    final resetRes = await app.merchantRepo.resetCashierPin(member.id);
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    final pin = resetRes['initialPin'] as String?;
+                    if (mounted && pin != null && pin.isNotEmpty) {
+                      await showCashierCredentialsDialog(
+                        context,
+                        fullName: (resetRes['fullName'] as String?) ?? member.fullName,
+                        phone: (resetRes['phone'] as String?) ?? member.phone,
+                        initialPin: pin,
+                        branchName: member.branches.isNotEmpty
+                            ? member.branches.first.name
+                            : null,
+                        isReset: true,
+                      );
+                    }
+                  } catch (err) {
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(AppController.formatError(err))),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.pin_outlined),
+                label: const Text('Generate & share new PIN'),
               ),
               const SizedBox(height: 10),
               if (member.status == 'ACTIVE' || member.status == 'INACTIVE')

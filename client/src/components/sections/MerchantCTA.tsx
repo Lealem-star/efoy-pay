@@ -1,12 +1,13 @@
 import { ArrowRight } from "lucide-react";
-import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { LinkButton } from "../ui/Button";
+import { Button } from "../ui/Button";
 
 export function MerchantCTA({
-  onMerchantLoginClick,
+  onBecomeMerchantClick,
+  onContactClick,
 }: {
-  onMerchantLoginClick: () => void;
+  onBecomeMerchantClick: () => void;
+  onContactClick: () => void;
 }) {
   const { t } = useLanguage();
 
@@ -24,32 +25,23 @@ export function MerchantCTA({
           </div>
 
           <div className="flex flex-wrap items-center gap-3.5">
-            <LinkButton
-              to={siteConfig.registrationPath}
+            <Button
+              type="button"
               variant="primary"
               size="lg"
+              onClick={onBecomeMerchantClick}
             >
               {t.cta.primary}
               <ArrowRight className="h-4 w-4" />
-            </LinkButton>
+            </Button>
 
-            {siteConfig.merchantLoginUrl ? (
-              <LinkButton
-                to={siteConfig.merchantLoginUrl}
-                variant="outlineLight"
-                size="lg"
-              >
-                {t.cta.secondary}
-              </LinkButton>
-            ) : (
-              <button
-                type="button"
-                onClick={onMerchantLoginClick}
-                className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                {t.cta.secondary}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onContactClick}
+              className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {t.cta.secondary}
+            </button>
           </div>
         </div>
       </div>

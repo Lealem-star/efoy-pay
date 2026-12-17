@@ -401,7 +401,7 @@ class _SalesMetricsSectionState extends State<SalesMetricsSection> {
                 Expanded(
                   child: Column(
                     children: [
-                      const Icon(Icons.wb_sunny_outlined, size: 20, color: EfoyColors.warning),
+                      const Icon(Icons.wb_sunny_outlined, size: 20, color: EfoyColors.emerald),
                       const SizedBox(height: 3),
                       Text('First sale', style: TextStyle(fontSize: 11, color: muted)),
                       Text(
@@ -414,7 +414,7 @@ class _SalesMetricsSectionState extends State<SalesMetricsSection> {
                 Expanded(
                   child: Column(
                     children: [
-                      const Icon(Icons.nightlight_outlined, size: 20, color: EfoyColors.warning),
+                      const Icon(Icons.nightlight_outlined, size: 20, color: EfoyColors.emerald),
                       const SizedBox(height: 3),
                       Text('Last sale', style: TextStyle(fontSize: 11, color: muted)),
                       Text(
@@ -427,7 +427,7 @@ class _SalesMetricsSectionState extends State<SalesMetricsSection> {
                 Expanded(
                   child: Column(
                     children: [
-                      const Icon(Icons.local_fire_department_outlined, size: 20, color: EfoyColors.warning),
+                      const Icon(Icons.local_fire_department_outlined, size: 20, color: EfoyColors.emerald),
                       const SizedBox(height: 3),
                       Text('Busiest hour', style: TextStyle(fontSize: 11, color: muted)),
                       Text(
@@ -632,17 +632,230 @@ class _SalesMetricsSectionState extends State<SalesMetricsSection> {
                   'Order outcomes',
                   style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: textCol),
                 ),
-                const SizedBox(height: 6),
-                _OutcomeLine(label: 'Paid', value: '${m.paidCount}', color: EfoyColors.emerald),
-                Divider(height: 14, color: lineCol),
-                _OutcomeLine(label: 'Pending', value: '${m.pendingCount}', color: textCol),
-                Divider(height: 14, color: lineCol),
-                _OutcomeLine(label: 'Cancelled', value: '${m.cancelledCount}', color: EfoyColors.danger),
+                const SizedBox(height: 2),
+                Text(
+                  'All tickets started in this period',
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+                if (m.paidCount == 0 && m.pendingCount == 0 && m.cancelledCount == 0) ...[
+                  const SizedBox(height: 14),
+                  Text('No sales in this period', style: TextStyle(fontSize: 13, color: muted)),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  _OutcomeLine(label: 'Paid', value: '${m.paidCount}', color: EfoyColors.emerald),
+                  Divider(height: 14, color: lineCol),
+                  _OutcomeLine(label: 'Pending', value: '${m.pendingCount}', color: textCol),
+                  Divider(height: 14, color: lineCol),
+                  _OutcomeLine(label: 'Cancelled', value: '${m.cancelledCount}', color: EfoyColors.danger),
+                ],
               ],
             ),
           ),
         ),
+        const SizedBox(height: 18),
+        Text(
+          'Sales',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textCol),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Tap a sale to see what was sold',
+          style: TextStyle(fontSize: 12, color: muted),
+        ),
+        const SizedBox(height: 10),
+        Builder(
+          builder: (context) {
+            final paidSales = widget.orders
+                .where((o) => o.status == 'PAID')
+                .toList()
+              ..sort(
+                (a, b) => (b.paidAt ?? b.createdAt).compareTo(a.paidAt ?? a.createdAt),
+              );
+            if (paidSales.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'No sales in this period',
+                  style: TextStyle(fontSize: 13, color: muted),
+                ),
+              );
+            }
+            return Column(
+              children: paidSales.map((order) {
+                final soldAt = SalesRangeWindow.formatHhMm(
+                  order.paidAt ?? order.createdAt,
+                );
+                final method = (order.settledProviderCode ?? 'CASH').toUpperCase();
+                final itemSummary = order.items.isEmpty
+                    ? 'Sale item'
+                    : order.items.map((i) => '${i.quantity}x ${i.itemName}').join(', ');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _showSaleItemsSheet(context, order),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${order.referenceCode} · $method · $soldAt',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: textCol,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    itemSummary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, color: muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  EtbFormatter.formatEtb(order.baseAmountSantim),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: EfoyColors.emerald,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: muted,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
       ],
+    );
+  }
+
+  void _showSaleItemsSheet(BuildContext context, OrderModel order) {
+    final textCol = EfoyColors.textPrimaryOf(context);
+    final muted = EfoyColors.textSecondaryOf(context);
+    final method = (order.settledProviderCode ?? 'CASH').toUpperCase();
+    final soldAt = SalesRangeWindow.formatHhMm(order.paidAt ?? order.createdAt);
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                order.referenceCode,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: textCol,
+                ),
+              ),
+              Text(
+                '$method · $soldAt',
+                style: TextStyle(fontSize: 12.5, color: muted),
+              ),
+              const SizedBox(height: 14),
+              if (order.items.isEmpty)
+                Text('No item breakdown recorded', style: TextStyle(color: muted))
+              else
+                ...order.items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.quantity} × ${item.itemName}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: textCol,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          EtbFormatter.formatEtb(item.lineTotalSantim),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: textCol,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const Divider(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Sale total', style: TextStyle(color: muted)),
+                  Text(
+                    EtbFormatter.formatEtb(order.baseAmountSantim),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: EfoyColors.emerald,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              if (order.tipAmountSantim > BigInt.zero) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Cashier tip', style: TextStyle(color: muted)),
+                    Text(
+                      EtbFormatter.formatEtb(order.tipAmountSantim),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: textCol,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

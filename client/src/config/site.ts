@@ -5,7 +5,12 @@ export const siteConfig = {
     import.meta.env.VITE_MERCHANT_REGISTER_URL?.trim() || "/register",
   merchantLoginUrl:
     import.meta.env.VITE_MERCHANT_LOGIN_URL?.trim() || "",
-  adminPortalPath: "/admin",
+  googlePlayUrl:
+    import.meta.env.VITE_GOOGLE_PLAY_URL?.trim() || "",
+  appStoreUrl:
+    import.meta.env.VITE_APP_STORE_URL?.trim() || "",
+  androidDownloadUrl:
+    import.meta.env.VITE_ANDROID_DOWNLOAD_URL?.trim() || "",
   supportEmail:
     import.meta.env.VITE_SUPPORT_EMAIL?.trim() || "",
   supportPhone:

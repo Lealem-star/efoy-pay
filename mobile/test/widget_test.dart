@@ -10,6 +10,7 @@ import 'package:efoy_pay/app.dart';
 import 'package:efoy_pay/core/auth/biometric_service.dart';
 import 'package:efoy_pay/core/config/app_config.dart';
 import 'package:efoy_pay/core/network/api_client.dart';
+import 'package:efoy_pay/core/platform/device_share_service.dart';
 import 'package:efoy_pay/core/storage/biometric_storage.dart';
 import 'package:efoy_pay/core/storage/session_storage.dart';
 import 'package:efoy_pay/core/utils/etb_formatter.dart';
@@ -40,6 +41,7 @@ AppController _buildMockController({
   required String role,
   BiometricAuthService? biometricService,
   BiometricPreferenceStorage? biometricStorage,
+  DeviceShareService? shareService,
 }) {
   final storage = InMemorySessionStorage();
   final mockHttp = MockClient((request) async {
@@ -322,6 +324,19 @@ AppController _buildMockController({
         ],
       });
     }
+    if (path.endsWith('/staff') && request.method == 'POST') {
+      final decoded = jsonDecode(request.body) as Map<String, dynamic>;
+      return _jsonOk({
+        'id': 'usr-cashier-new',
+        'fullName': decoded['fullName'],
+        'phone': '+251922334455',
+        'role': 'CASHIER',
+        'status': 'ACTIVE',
+        'branchId': decoded['branchId'],
+        'branchName': 'Main Branch',
+        'initialPin': '492817',
+      }, status: 201);
+    }
     if (path.endsWith('/staff') && request.method == 'GET') {
       return _jsonOk([
         {
@@ -361,6 +376,7 @@ AppController _buildMockController({
     apiClient: apiClient,
     biometricService: biometricService ?? StubBiometricAuthService(),
     biometricStorage: biometricStorage ?? InMemoryBiometricPreferenceStorage(),
+    shareService: shareService ?? StubDeviceShareService(),
   );
 }
 
@@ -517,7 +533,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello, Tigist Cashier (CASHIER)'), findsOneWidget);
-    expect(find.text('New Sale'), findsOneWidget);
+    expect(find.text('One-Time Sale'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -563,6 +579,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sales by hour'), findsOneWidget);
     expect(find.text('Order outcomes'), findsOneWidget);
+    expect(find.text('All tickets started in this period'), findsOneWidget);
+    expect(find.text('Tap a sale to see what was sold'), findsOneWidget);
 
     // Tab 2: Wallet
     await tester.tap(
@@ -608,7 +626,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello, Abebe Owner (OWNER)'), findsOneWidget);
-    expect(find.text('New Sale'), findsOneWidget);
+    expect(find.text('One-Time Sale'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -686,7 +704,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.isAppLocked, isFalse);
-    expect(find.text('New Sale'), findsOneWidget);
+    expect(find.text('One-Time Sale'), findsOneWidget);
     expect(bioService.authenticateCalls, greaterThanOrEqualTo(2));
   });
 
@@ -735,7 +753,7 @@ void main() {
 
     expect(controller.authStatus, AuthStatus.authenticated);
     expect(controller.isAppLocked, isFalse);
-    expect(find.text('New Sale'), findsOneWidget);
+    expect(find.text('One-Time Sale'), findsOneWidget);
   });
 
   testWidgets('MobileSettingsScreen toggles Fingerprint Login & Unlock',
@@ -811,12 +829,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.authStatus, AuthStatus.authenticated);
-    expect(find.text('New Sale'), findsOneWidget);
+    expect(find.text('One-Time Sale'), findsOneWidget);
 
     // Even after full logout, Step 1 remembers the last logged-in phone number.
     await controller.logout();
     await tester.pumpAndSettle();
     expect(controller.authStatus, AuthStatus.unauthenticated);
     expect(find.text('911223344'), findsOneWidget);
+  });
+
+  testWidgets('Owner creates cashier with generated PIN and delivers via Copy, SMS, WhatsApp, and Share',
+      (tester) async {
+    final shareStub = StubDeviceShareService();
+    final controller = _buildMockController(
+      role: 'OWNER',
+      shareService: shareStub,
+    );
+    await controller.login(identifier: '0911223344', secret: 'StrongPass123!');
+
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    // Navigate to Team tab and tap Add Employee FAB
+    await tester.tap(
+      find.descendant(
+        of: find.byType(EfoyFloatingNavBar),
+        matching: find.text('Team'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.person_add_alt_1_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Full Name'), 'Dawit Cashier');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Phone number (09... / 07...)'),
+      '0922334455',
+    );
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    // Generated Initial PIN dialog appears immediately (no OTP flow)
+    expect(find.text('Cashier Ready to Sign In'), findsOneWidget);
+    expect(find.text('492817'), findsOneWidget);
+
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(shareStub.lastCopied, contains('492817'));
+
+    await tester.tap(find.text('SMS'));
+    await tester.pumpAndSettle();
+    expect(shareStub.lastSmsPhone, '+251922334455');
+    expect(shareStub.lastSmsMessage, contains('492817'));
+
+    await tester.tap(find.text('WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(shareStub.lastWhatsAppPhone, '+251922334455');
+    expect(shareStub.lastWhatsAppMessage, contains('492817'));
+
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(shareStub.lastSharedMessage, contains('492817'));
   });
 }

@@ -2,7 +2,7 @@ import { Menu } from "lucide-react";
 import { useEffect, useState } from "react";
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { LinkButton } from "../ui/Button";
+import { Button } from "../ui/Button";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { MobileNavigation } from "./MobileNavigation";
 
@@ -16,9 +16,9 @@ const SECTION_IDS = [
 ] as const;
 
 export function Header({
-  onMerchantLoginClick,
+  onBecomeMerchantClick,
 }: {
-  onMerchantLoginClick: () => void;
+  onBecomeMerchantClick: () => void;
 }) {
   const { t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -98,31 +98,14 @@ export function Header({
           <div className="hidden items-center gap-3 lg:flex">
             <LanguageSwitcher />
 
-            {siteConfig.merchantLoginUrl ? (
-              <LinkButton
-                to={siteConfig.merchantLoginUrl}
-                variant="ghost"
-                size="sm"
-              >
-                {t.nav.merchantLogin}
-              </LinkButton>
-            ) : (
-              <button
-                type="button"
-                onClick={onMerchantLoginClick}
-                className="rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#17202A] transition hover:border-[#101D2C] hover:bg-[#F5F7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101D2C]"
-              >
-                {t.nav.merchantLogin}
-              </button>
-            )}
-
-            <LinkButton
-              to={siteConfig.registrationPath}
+            <Button
+              type="button"
               variant="primary"
               size="sm"
+              onClick={onBecomeMerchantClick}
             >
               {t.nav.becomeMerchant}
-            </LinkButton>
+            </Button>
           </div>
 
           <div className="flex items-center gap-2.5 lg:hidden">
@@ -144,7 +127,7 @@ export function Header({
         onClose={() => setMobileOpen(false)}
         navLinks={navLinks}
         activeId={activeId}
-        onMerchantLoginClick={onMerchantLoginClick}
+        onBecomeMerchantClick={onBecomeMerchantClick}
       />
     </>
   );

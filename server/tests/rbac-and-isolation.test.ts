@@ -276,14 +276,21 @@ describe("Auth, RBAC, Tenant Isolation, Branch Isolation & Pricing", () => {
     expect(crossItemUpdate.status).toBe(404);
   });
 
-  it("invites cashier, activates PIN via OTP, and enforces RBAC & branch isolation", async () => {
-    // Owner A invites Cashier A1 assigned ONLY to Branch A1
+  it("creates cashier with initial generated PIN (no OTP) and enforces RBAC & branch isolation", async () => {
+    // Owner A creates Cashier A1 assigned ONLY to Branch A1
     const staffRes = await request(app)
       .post("/api/v1/staff")
       .set("Authorization", `Bearer ${ownerAToken}`)
       .send({ fullName: "Cashier A1", phone: cashierA1Phone, branchId: branchA1Id });
     expect(staffRes.status).toBe(201);
     cashierA1Id = staffRes.body.data.id;
+    const initialPin = staffRes.body.data.initialPin as string;
+    expect(initialPin).toMatch(/^\d{6}$/);
+    expect(staffRes.body.data.status).toBe("ACTIVE");
+
+    // Verify NO OTP challenge or queued SMS notification was created for cashier invite
+    const otpCount = await prisma.otpChallenge.count({ where: { userId: cashierA1Id } });
+    expect(otpCount).toBe(0);
 
     // Verify dedicated CASHIER_TIP wallet exists
     const tipWallet = await prisma.wallet.findFirst({
@@ -291,42 +298,29 @@ describe("Auth, RBAC, Tenant Isolation, Branch Isolation & Pricing", () => {
     });
     expect(tipWallet).not.toBeNull();
 
-    // Invited cashier sets PIN via OTP challenge
-    const { otpPepper } = requireAuthSecrets();
-    const knownOtp = "739201";
-    const latestChallenge = await prisma.otpChallenge.findFirst({
-      where: { userId: cashierA1Id },
-      orderBy: { createdAt: "desc" },
-    });
-    expect(latestChallenge).not.toBeNull();
-    await prisma.otpChallenge.update({
-      where: { id: latestChallenge!.id },
-      data: { codeHash: hashToken(knownOtp, otpPepper) },
-    });
-
-    const resetRes = await request(app).post("/api/v1/auth/pin/reset").send({
-      phone: cashierA1Phone,
-      otpCode: knownOtp,
-      newPin: "748291",
-    });
-    expect(resetRes.status).toBe(200);
-
     // Cashier blocked from WEB login
     const cashierWeb = await request(app).post("/api/v1/auth/login").send({
       identifier: cashierA1Phone,
-      secret: "748291",
+      secret: initialPin,
       platform: "WEB",
     });
     expect(cashierWeb.status).toBe(403);
 
-    // Cashier logs in on MOBILE
+    // Cashier logs in immediately on MOBILE using owner-shared initial PIN
     const cashierMob = await request(app).post("/api/v1/auth/login").send({
       identifier: cashierA1Phone,
-      secret: "748291",
+      secret: initialPin,
       platform: "MOBILE",
     });
     expect(cashierMob.status).toBe(200);
     cashierA1Token = cashierMob.body.data.accessToken;
+
+    // Cashier can update their own PIN after logging in
+    const changePinRes = await request(app)
+      .post("/api/v1/auth/pin/change")
+      .set("Authorization", `Bearer ${cashierA1Token}`)
+      .send({ currentPin: initialPin, newPin: "748291" });
+    expect(changePinRes.status).toBe(200);
 
     // Cashier sees ONLY assigned Branch A1
     const cashierBranches = await request(app)
@@ -626,6 +620,27 @@ describe("Auth, RBAC, Tenant Isolation, Branch Isolation & Pricing", () => {
     expect(cashierMob.status).toBe(200);
     const activeCashierToken = cashierMob.body.data.accessToken;
 
+    // Owner A can regenerate a fresh shareable initial PIN for Cashier A1 (Owner B blocked with 404)
+    const crossReset = await request(app)
+      .post(`/api/v1/staff/${cashierA1Id}/reset-pin`)
+      .set("Authorization", `Bearer ${ownerBToken}`);
+    expect(crossReset.status).toBe(404);
+
+    const ownerReset = await request(app)
+      .post(`/api/v1/staff/${cashierA1Id}/reset-pin`)
+      .set("Authorization", `Bearer ${ownerAToken}`);
+    expect(ownerReset.status).toBe(200);
+    const regeneratedPin = ownerReset.body.data.initialPin as string;
+    expect(regeneratedPin).toMatch(/^\d{6}$/);
+
+    const loginWithRegenerated = await request(app).post("/api/v1/auth/login").send({
+      identifier: cashierA1Phone,
+      secret: regeneratedPin,
+      platform: "MOBILE",
+    });
+    expect(loginWithRegenerated.status).toBe(200);
+    const freshCashierToken = loginWithRegenerated.body.data.accessToken;
+
     const deactivateB2 = await request(app)
       .patch(`/api/v1/branches/${branchA2Id}`)
       .set("Authorization", `Bearer ${ownerAToken}`)
@@ -634,7 +649,7 @@ describe("Auth, RBAC, Tenant Isolation, Branch Isolation & Pricing", () => {
 
     const quoteInactiveBranch = await request(app)
       .post("/api/v1/pricing/quote")
-      .set("Authorization", `Bearer ${activeCashierToken}`)
+      .set("Authorization", `Bearer ${freshCashierToken}`)
       .send({
         branchId: branchA2Id,
         providerCode: "TELEBIRR",
