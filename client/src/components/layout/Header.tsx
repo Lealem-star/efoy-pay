@@ -2,7 +2,7 @@ import { Menu } from "lucide-react";
 import { useEffect, useState } from "react";
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { Button } from "../ui/Button";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { MobileNavigation } from "./MobileNavigation";
 
@@ -98,14 +98,13 @@ export function Header({
           <div className="hidden items-center gap-3 lg:flex">
             <LanguageSwitcher />
 
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={onBecomeMerchantClick}
-            >
-              {t.nav.becomeMerchant}
-            </Button>
+            <AppStoreBadges
+              appearance="dark"
+              size="xs"
+              showDirectDownload={false}
+              className="flex-nowrap"
+              onUnavailableClick={() => onBecomeMerchantClick()}
+            />
           </div>
 
           <div className="flex items-center gap-2.5 lg:hidden">

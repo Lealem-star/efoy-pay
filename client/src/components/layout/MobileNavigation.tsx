@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { Button } from "../ui/Button";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { siteConfig } from "../../config/site";
@@ -85,18 +85,15 @@ export function MobileNavigation({
             <LanguageSwitcher compact />
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            className="w-full"
-            onClick={() => {
+          <AppStoreBadges
+            appearance="dark"
+            size="sm"
+            showDirectDownload={false}
+            onUnavailableClick={() => {
               onClose();
               onBecomeMerchantClick();
             }}
-          >
-            {t.nav.becomeMerchant}
-          </Button>
+          />
         </div>
       </div>
     </div>

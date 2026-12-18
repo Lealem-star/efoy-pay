@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { siteConfig } from "../../config/site";
 
 export type StoreBadgeAppearance = "dark" | "light";
-export type StoreBadgeSize = "sm" | "md";
+export type StoreBadgeSize = "xs" | "sm" | "md";
 
 interface AppStoreBadgesProps {
   appearance?: StoreBadgeAppearance;
@@ -73,6 +73,7 @@ export function AppStoreBadges({
   className = "",
 }: AppStoreBadgesProps) {
   const isDark = appearance === "dark";
+  const isXs = size === "xs";
   const isSm = size === "sm";
 
   const badgeSurface = isDark
@@ -80,22 +81,34 @@ export function AppStoreBadges({
     : "bg-white text-[#111827] border border-[#1E293B]/25 hover:border-[#111827] hover:bg-[#F8FAFC] shadow-xs";
 
   const subtitleClass = isDark
-    ? isSm
-      ? "text-[9px] font-medium leading-none text-slate-300"
-      : "text-[10px] font-medium leading-none text-slate-300"
+    ? isXs
+      ? "text-[7.5px] font-medium leading-none text-slate-300"
+      : isSm
+        ? "text-[9px] font-medium leading-none text-slate-300"
+        : "text-[10px] font-medium leading-none text-slate-300"
+    : isXs
+      ? "text-[7.5px] font-medium leading-none text-[#475569]"
+      : isSm
+        ? "text-[9px] font-medium leading-none text-[#475569]"
+        : "text-[10px] font-medium leading-none text-[#475569]";
+
+  const titleClass = isXs
+    ? "mt-0.5 text-[11px] font-bold leading-none tracking-tight"
     : isSm
-      ? "text-[9px] font-medium leading-none text-[#475569]"
-      : "text-[10px] font-medium leading-none text-[#475569]";
+      ? "mt-0.5 text-[14px] font-bold leading-tight tracking-tight"
+      : "mt-0.5 text-[16px] font-bold leading-tight tracking-tight";
 
-  const titleClass = isSm
-    ? "mt-0.5 text-[14px] font-bold leading-tight tracking-tight"
-    : "mt-0.5 text-[16px] font-bold leading-tight tracking-tight";
+  const paddingClass = isXs
+    ? "px-2.5 py-1.5 rounded-lg"
+    : isSm
+      ? "px-3.5 py-2 rounded-[10px] min-w-[144px]"
+      : "px-4 py-2.5 rounded-xl min-w-[164px]";
 
-  const paddingClass = isSm
-    ? "px-3.5 py-2 rounded-[10px] min-w-[144px]"
-    : "px-4 py-2.5 rounded-xl min-w-[164px]";
-
-  const iconClass = isSm ? "h-5 w-5 shrink-0" : "h-6 w-6 shrink-0";
+  const iconClass = isXs
+    ? "h-4 w-4 shrink-0"
+    : isSm
+      ? "h-5 w-5 shrink-0"
+      : "h-6 w-6 shrink-0";
 
   const statusPillClass = isDark
     ? "ml-auto rounded bg-white/12 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#F2A900]"
@@ -158,7 +171,7 @@ export function AppStoreBadges({
   };
 
   return (
-    <div className={`flex flex-wrap items-center gap-3 ${className}`}>
+    <div className={`flex flex-wrap items-center ${isXs ? "gap-2" : "gap-3"} ${className}`}>
       {renderBadge({
         key: "app-store",
         href: siteConfig.appStoreUrl,
