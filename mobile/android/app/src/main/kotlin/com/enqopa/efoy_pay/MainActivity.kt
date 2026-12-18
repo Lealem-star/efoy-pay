@@ -69,6 +69,20 @@ class MainActivity : FlutterFragmentActivity() {
                             result.success(false)
                         }
                     }
+                    "openUrl" -> {
+                        val rawUrl = call.argument<String>("url")?.trim() ?: ""
+                        if (!rawUrl.startsWith("https://") && !rawUrl.startsWith("http://")) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl))
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

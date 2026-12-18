@@ -12,6 +12,7 @@ import { MerchantRegisterPage } from "../pages/MerchantRegisterPage";
 import { MerchantsPage } from "../pages/MerchantsPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { OverviewPage } from "../pages/OverviewPage";
+import { PaymentReturnPage } from "../pages/PaymentReturnPage";
 import { ProvidersPage } from "../pages/ProvidersPage";
 import { PublicSitePage } from "../pages/PublicSitePage";
 import { ReportsPage } from "../pages/ReportsPage";
@@ -48,6 +49,7 @@ export function AppRoutes() {
       <Route path="/" element={<PublicSitePage />} />
       <Route path="/am" element={<PublicSitePage />} />
       <Route path="/register" element={<MerchantRegisterPage />} />
+      <Route path="/payment/return" element={<PaymentReturnPage />} />
       <Route path="/app-preview/:screenId" element={<AppPreviewPage />} />
 
       {/* Super Admin Portal under /admin */}

@@ -201,6 +201,55 @@ class OrderLineModel {
   }
 }
 
+class PaymentAttemptModel {
+  const PaymentAttemptModel({
+    required this.id,
+    required this.channel,
+    required this.status,
+    required this.amountRequestedSantim,
+    this.providerIntentRef,
+    this.providerTxRef,
+    this.checkoutUrl,
+    this.expiresAt,
+    this.confirmedAt,
+  });
+
+  final String id;
+  final String channel;
+  final String status;
+  final BigInt amountRequestedSantim;
+  final String? providerIntentRef;
+  final String? providerTxRef;
+  final String? checkoutUrl;
+  final DateTime? expiresAt;
+  final DateTime? confirmedAt;
+
+  bool get isUnresolvedDigital =>
+      channel != 'CASH' &&
+      (status == 'PENDING' ||
+          status == 'AWAITING_CUSTOMER_AUTHORIZATION' ||
+          status == 'PROCESSING' ||
+          status == 'UNKNOWN_RECONCILIATION_REQUIRED');
+
+  factory PaymentAttemptModel.fromJson(Map<String, dynamic> json) {
+    return PaymentAttemptModel(
+      id: (json['id'] as String?) ?? '',
+      channel: (json['channel'] as String?) ?? '',
+      status: (json['status'] as String?) ?? 'PENDING',
+      amountRequestedSantim: EtbFormatter.parseSantim(json['amountRequestedSantim']),
+      providerIntentRef: json['providerIntentRef'] as String?,
+      providerTxRef: json['providerTxRef'] as String?,
+      checkoutUrl: (json['checkoutUrl'] as String?) ?? (json['qrPayload'] as String?),
+      expiresAt: json['expiresAt'] != null
+          ? DateTime.tryParse(json['expiresAt'] as String)
+          : null,
+      confirmedAt: json['confirmedAt'] != null
+          ? DateTime.tryParse(json['confirmedAt'] as String)
+          : null,
+    );
+  }
+}
+
 class OrderModel {
   const OrderModel({
     required this.id,
@@ -224,6 +273,7 @@ class OrderModel {
     this.branchName,
     this.cashierName,
     this.items = const [],
+    this.paymentAttempts = const [],
   });
 
   final String id;
@@ -247,6 +297,14 @@ class OrderModel {
   final String? branchName;
   final String? cashierName;
   final List<OrderLineModel> items;
+  final List<PaymentAttemptModel> paymentAttempts;
+
+  PaymentAttemptModel? get activeDigitalAttempt {
+    for (final a in paymentAttempts) {
+      if (a.isUnresolvedDigital) return a;
+    }
+    return null;
+  }
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     final branchMap = json['branch'] as Map<String, dynamic>?;
@@ -278,6 +336,10 @@ class OrderModel {
       items: (json['items'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
           .map(OrderLineModel.fromJson)
+          .toList(),
+      paymentAttempts: (json['paymentAttempts'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(PaymentAttemptModel.fromJson)
           .toList(),
     );
   }

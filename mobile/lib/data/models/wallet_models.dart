@@ -70,6 +70,47 @@ class TeamTipSummary {
   }
 }
 
+class TipWithdrawalModel {
+  const TipWithdrawalModel({
+    required this.id,
+    required this.destinationType,
+    required this.destinationAccount,
+    required this.amountSantim,
+    required this.status,
+    required this.requestedAt,
+    this.providerPayoutRef,
+    this.failureReason,
+    this.completedAt,
+  });
+
+  final String id;
+  final String destinationType;
+  final String destinationAccount;
+  final BigInt amountSantim;
+  final String status;
+  final String? providerPayoutRef;
+  final String? failureReason;
+  final DateTime requestedAt;
+  final DateTime? completedAt;
+
+  factory TipWithdrawalModel.fromJson(Map<String, dynamic> json) {
+    return TipWithdrawalModel(
+      id: (json['id'] as String?) ?? '',
+      destinationType: (json['destinationType'] as String?) ?? 'TELEBIRR',
+      destinationAccount: (json['destinationAccount'] as String?) ?? '',
+      amountSantim: EtbFormatter.parseSantim(json['amountSantim']),
+      status: (json['status'] as String?) ?? 'PROCESSING',
+      providerPayoutRef: json['providerPayoutRef'] as String?,
+      failureReason: json['failureReason'] as String?,
+      requestedAt: DateTime.tryParse((json['requestedAt'] as String?) ?? '') ??
+          DateTime.now(),
+      completedAt: json['completedAt'] != null
+          ? DateTime.tryParse(json['completedAt'] as String)
+          : null,
+    );
+  }
+}
+
 class MerchantProfile {
   const MerchantProfile({
     required this.id,

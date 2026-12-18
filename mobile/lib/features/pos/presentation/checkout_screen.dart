@@ -100,15 +100,22 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
 
     String? normalizedCustomerPhone;
+    String? normalizedCustomerAccount;
     if (!_isCash && _selectedChannel == 'USSD_PUSH') {
-      normalizedCustomerPhone =
-          PhoneUtils.normalizeEthiopian(_customerPhoneCtrl.text);
-      if (normalizedCustomerPhone == null) {
-        setState(
-          () => _error =
-              'Enter customer Ethiopian phone number (09xxxxxxxx or 07xxxxxxxx)',
-        );
-        return;
+      final rawAccount = _customerPhoneCtrl.text.trim();
+      normalizedCustomerPhone = PhoneUtils.normalizeEthiopian(rawAccount);
+      if (normalizedCustomerPhone != null) {
+        normalizedCustomerAccount = normalizedCustomerPhone;
+      } else {
+        final compactAccount = rawAccount.replaceAll(RegExp(r'[\s-]+'), '');
+        if (!RegExp(r'^[A-Za-z0-9]{6,24}$').hasMatch(compactAccount)) {
+          setState(
+            () => _error =
+                'Enter customer Ethiopian phone (09/07) or bank account number (6-24 digits)',
+          );
+          return;
+        }
+        normalizedCustomerAccount = compactAccount;
       }
     }
 
@@ -160,6 +167,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 providerCode: _selectedProviderCode,
                 channel: _selectedChannel,
                 customerPhone: normalizedCustomerPhone,
+                customerAccount: normalizedCustomerAccount,
               ),
             ),
           );
@@ -292,33 +300,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               }).toList(),
             ),
             const SizedBox(height: 12),
-            if (!_isCash && !app.gatewayConfigured)
-              Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: EfoyColors.warningSoft,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: EfoyColors.warning.withValues(alpha: 0.35)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.info_outline, color: EfoyColors.warning, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Digital gateway (AddisPay) is pending live API configuration. Requests will fail closed cleanly rather than simulating fake payments; Cash POS is fully operational.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: EfoyColors.warning,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             if (!_isCash) ...[
               Card(
                 child: Padding(
@@ -330,7 +311,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         segments: const [
                           ButtonSegment(
                             value: 'USSD_PUSH',
-                            label: Text('Phone Prompt'),
+                            label: Text('Account Prompt'),
                             icon: Icon(Icons.phonelink_ring_outlined),
                           ),
                           ButtonSegment(
@@ -348,11 +329,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         const SizedBox(height: 14),
                         TextField(
                           controller: _customerPhoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
-                            labelText: s.t('customer_phone'),
-                            hintText: '09xxxxxxxx / 07xxxxxxxx',
-                            prefixIcon: const Icon(Icons.phone_android),
+                          keyboardType: TextInputType.text,
+                          decoration: const InputDecoration(
+                            labelText: 'Customer Phone or Bank Account',
+                            hintText: '09xxxxxxxx / 07xxxxxxxx or 1000xxxxxxxxx',
+                            prefixIcon: Icon(Icons.account_balance_outlined),
                           ),
                         ),
                       ],
@@ -367,7 +348,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             labelText: s.t('tip_optional'),
                             hintText: '0.00',
                             prefixIcon: const Icon(Icons.volunteer_activism_outlined),
-                            helperText: '100% of tips belong to the cashier.',
                           ),
                         ),
                       ],
@@ -463,14 +443,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 ),
                               ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${s.t('merchant_proceeds')}: ${EtbFormatter.formatEtb(subtotal)} (100% of eligible sale)',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: EfoyColors.textSecondary,
-                      ),
                     ),
                   ],
                 ),

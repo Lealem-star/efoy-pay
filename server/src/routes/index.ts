@@ -8,6 +8,7 @@ import { merchantsRouter } from "../modules/merchants/merchants.routes.js";
 import { ordersRouter } from "../modules/orders/orders.routes.js";
 import { pricingRouter } from "../modules/pricing/pricing.routes.js";
 import { providersRouter } from "../modules/providers/providers.routes.js";
+import { webhooksRouter } from "../modules/providers/webhooks.routes.js";
 import { staffRouter } from "../modules/staff/staff.routes.js";
 import { healthRouter } from "./health.routes.js";
 
@@ -22,5 +23,6 @@ apiV1Router.use(staffRouter);
 apiV1Router.use(catalogRouter);
 apiV1Router.use(pricingRouter);
 apiV1Router.use(providersRouter);
+apiV1Router.use("/webhooks", webhooksRouter);
 apiV1Router.use(ledgerRouter);
 apiV1Router.use(ordersRouter);

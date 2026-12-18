@@ -2,6 +2,8 @@ import "dotenv/config";
 
 export type NodeEnv = "development" | "test" | "production";
 
+export type AddisPayEnvironment = "uat" | "production";
+
 export interface EnvConfig {
   nodeEnv: NodeEnv;
   port: number;
@@ -14,6 +16,13 @@ export interface EnvConfig {
   otpPepper: string | undefined;
   accessTokenTtlMin: number;
   refreshTokenTtlDays: number;
+  addisPayEnv: AddisPayEnvironment;
+  addisPayBaseUrl: string;
+  addisPayApiKey: string | undefined;
+  addisPaySecuritySignature: string | undefined;
+  addisPayPublicBaseUrl: string | undefined;
+  addisPayRedirectUrl: string | undefined;
+  addisPaySessionExpiredSeconds: number;
 }
 
 function parseNodeEnv(raw: string | undefined): NodeEnv {
@@ -55,23 +64,59 @@ function normalizeOptionalString(raw: string | undefined): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
-export const env: EnvConfig = {
-  nodeEnv: parseNodeEnv(process.env.NODE_ENV),
-  port: parsePort(process.env.PORT),
-  apiPrefix: normalizeOptionalString(process.env.API_PREFIX) ?? "/api/v1",
-  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
-  databaseUrl: normalizeOptionalString(process.env.DATABASE_URL),
-  dbSslCaPath: normalizeOptionalString(process.env.DB_SSL_CA_PATH),
-  jwtAccessSecret: normalizeOptionalString(process.env.JWT_ACCESS_SECRET),
-  jwtRefreshSecret: normalizeOptionalString(process.env.JWT_REFRESH_SECRET),
-  otpPepper: normalizeOptionalString(process.env.OTP_PEPPER),
-  accessTokenTtlMin: parsePositiveInt(process.env.ACCESS_TOKEN_TTL_MIN, 15, "ACCESS_TOKEN_TTL_MIN"),
-  refreshTokenTtlDays: parsePositiveInt(
-    process.env.REFRESH_TOKEN_TTL_DAYS,
-    14,
-    "REFRESH_TOKEN_TTL_DAYS"
-  ),
-};
+function parseAddisPayEnv(raw: string | undefined): AddisPayEnvironment {
+  if (raw?.trim().toLowerCase() === "production" || raw?.trim().toLowerCase() === "prod") {
+    return "production";
+  }
+  return "uat";
+}
+
+function defaultAddisPayBaseUrl(mode: AddisPayEnvironment): string {
+  return mode === "production" ? "https://api.addispay.et" : "https://uat.api.addispay.et";
+}
+
+function stripTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+export const env: EnvConfig = (() => {
+  const addisPayEnv = parseAddisPayEnv(process.env.ADDISPAY_ENV);
+  const rawBaseUrl = normalizeOptionalString(process.env.ADDISPAY_BASE_URL);
+  return {
+    nodeEnv: parseNodeEnv(process.env.NODE_ENV),
+    port: parsePort(process.env.PORT),
+    apiPrefix: normalizeOptionalString(process.env.API_PREFIX) ?? "/api/v1",
+    corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
+    databaseUrl: normalizeOptionalString(process.env.DATABASE_URL),
+    dbSslCaPath: normalizeOptionalString(process.env.DB_SSL_CA_PATH),
+    jwtAccessSecret: normalizeOptionalString(process.env.JWT_ACCESS_SECRET),
+    jwtRefreshSecret: normalizeOptionalString(process.env.JWT_REFRESH_SECRET),
+    otpPepper: normalizeOptionalString(process.env.OTP_PEPPER),
+    accessTokenTtlMin: parsePositiveInt(
+      process.env.ACCESS_TOKEN_TTL_MIN,
+      15,
+      "ACCESS_TOKEN_TTL_MIN"
+    ),
+    refreshTokenTtlDays: parsePositiveInt(
+      process.env.REFRESH_TOKEN_TTL_DAYS,
+      14,
+      "REFRESH_TOKEN_TTL_DAYS"
+    ),
+    addisPayEnv,
+    addisPayBaseUrl: stripTrailingSlashes(rawBaseUrl ?? defaultAddisPayBaseUrl(addisPayEnv)),
+    addisPayApiKey: normalizeOptionalString(process.env.ADDISPAY_API_KEY),
+    addisPaySecuritySignature: normalizeOptionalString(process.env.ADDISPAY_SECURITY_SIGNATURE),
+    addisPayPublicBaseUrl: normalizeOptionalString(process.env.ADDISPAY_PUBLIC_BASE_URL)
+      ? stripTrailingSlashes(normalizeOptionalString(process.env.ADDISPAY_PUBLIC_BASE_URL)!)
+      : undefined,
+    addisPayRedirectUrl: normalizeOptionalString(process.env.ADDISPAY_REDIRECT_URL),
+    addisPaySessionExpiredSeconds: parsePositiveInt(
+      process.env.ADDISPAY_SESSION_EXPIRED_SECONDS,
+      900,
+      "ADDISPAY_SESSION_EXPIRED_SECONDS"
+    ),
+  };
+})();
 
 export function requireAuthSecrets(
   source: Pick<

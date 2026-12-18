@@ -12,6 +12,8 @@ abstract class DeviceShareService {
   Future<bool> sendWhatsApp({required String phone, required String message});
 
   Future<bool> shareText({required String subject, required String message});
+
+  Future<bool> openUrl(String url);
 }
 
 class MethodChannelDeviceShareService implements DeviceShareService {
@@ -86,6 +88,23 @@ class MethodChannelDeviceShareService implements DeviceShareService {
       return false;
     }
   }
+
+  @override
+  Future<bool> openUrl(String url) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>('openUrl', {
+        'url': url,
+      });
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
 
 class StubDeviceShareService implements DeviceShareService {
@@ -95,6 +114,7 @@ class StubDeviceShareService implements DeviceShareService {
   String? lastWhatsAppPhone;
   String? lastWhatsAppMessage;
   String? lastSharedMessage;
+  String? lastOpenedUrl;
   bool launchResult = true;
 
   @override
@@ -128,6 +148,12 @@ class StubDeviceShareService implements DeviceShareService {
     required String message,
   }) async {
     lastSharedMessage = message;
+    return launchResult;
+  }
+
+  @override
+  Future<bool> openUrl(String url) async {
+    lastOpenedUrl = url;
     return launchResult;
   }
 }

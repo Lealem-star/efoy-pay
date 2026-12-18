@@ -1,31 +1,71 @@
 import { AppError } from "../../utils/appError.js";
 
 /**
- * Provider adapter boundary interfaces (TECH-05).
- * Live AddisPay HTTP calls, headers, and webhook signature algorithms must NOT
- * be invented here; they will be implemented in Phase 3 once official AddisPay
- * API documentation is supplied and verified.
+ * Provider adapter boundary interfaces.
+ * Hosted Checkout v2 implements official AddisPay docs (create-order + transaction/check-status).
+ * Payouts & automated refunds remain fail-closed until verified against live/UAT B2C & refund credentials.
  */
 export interface QrInitiationInput {
   orderId: string;
+  orderReferenceCode: string;
   amountSantim: bigint;
   idempotencyKey: string;
   expiresInSeconds: number;
+  customerPhone?: string | null;
+  customerName?: string | null;
+  customerEmail?: string | null;
+  description?: string;
 }
 
 export interface UssdPushInitiationInput {
   orderId: string;
+  orderReferenceCode: string;
   providerCode: string;
-  customerPhone: string;
+  customerPhone?: string | null;
+  customerAccount?: string | null;
+  customerName?: string | null;
+  customerEmail?: string | null;
   amountSantim: bigint;
   idempotencyKey: string;
   expiresInSeconds: number;
+  description?: string;
+}
+
+export type NormalizedProviderPaymentStatus =
+  | "PENDING"
+  | "SUCCESSFUL"
+  | "FAILED"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "UNKNOWN";
+
+export interface ProviderStatusResult {
+  status: NormalizedProviderPaymentStatus;
+  providerTxRef?: string | null;
+  thirdPartyRef?: string | null;
+  selectedBank?: string | null;
+  amountSantim?: bigint | null;
+  totalAmountSantim?: bigint | null;
+  providerFeeSantim?: bigint | null;
+  rawStatus?: string | null;
+  rawMessage?: string | null;
 }
 
 export interface PaymentGatewayAdapter {
-  initiateQr(input: QrInitiationInput): Promise<{ providerIntentRef: string; qrPayload: string }>;
-  initiateUssdPush(input: UssdPushInitiationInput): Promise<{ providerIntentRef: string }>;
-  queryPaymentStatus(providerIntentRef: string): Promise<{ status: string; providerTxRef?: string }>;
+  initiateQr(input: QrInitiationInput): Promise<{
+    providerIntentRef: string;
+    qrPayload: string;
+    checkoutUrl: string;
+    txRef: string;
+  }>;
+  initiateUssdPush(input: UssdPushInitiationInput): Promise<{
+    providerIntentRef: string;
+    checkoutUrl?: string;
+    qrPayload?: string;
+    txRef?: string;
+    immediateResult?: ProviderStatusResult;
+  }>;
+  queryPaymentStatus(providerIntentRef: string): Promise<ProviderStatusResult>;
 }
 
 export interface PayoutGatewayAdapter {
@@ -35,7 +75,9 @@ export interface PayoutGatewayAdapter {
     destinationAccount: string;
     amountSantim: bigint;
     idempotencyKey: string;
-  }): Promise<{ providerPayoutRef: string }>;
+    customerName?: string | null;
+    orderReason?: string | null;
+  }): Promise<{ providerPayoutRef: string; status?: "COMPLETED" | "PROCESSING"; rawMessage?: string | null }>;
 }
 
 export interface RefundGatewayAdapter {

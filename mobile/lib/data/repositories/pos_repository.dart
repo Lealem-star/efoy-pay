@@ -95,14 +95,15 @@ class PosRepository {
     return OrderModel.fromJson(data);
   }
 
-  /// Calls the fail-closed digital payment endpoint.
-  /// Throws ApiException(501, code: 'PROVIDER_NOT_CONFIGURED') until live AddisPay credentials exist.
+  /// Calls the AddisPay digital payment initiation endpoint (USSD/SMS push or QR hosted checkout).
+  /// Throws ApiException(501, code: 'PROVIDER_NOT_CONFIGURED') when AddisPay API key is unset.
   Future<Map<String, dynamic>> initiateDigitalPayment({
     required String orderId,
     required String providerCode,
     required String channel, // 'QR' | 'USSD_PUSH'
     required String idempotencyKey,
     String? customerPhone,
+    String? customerAccount,
   }) async {
     final data = await _api.postData(
       '/orders/$orderId/pay/digital',
@@ -112,9 +113,18 @@ class PosRepository {
         'channel': channel,
         if (customerPhone != null && customerPhone.trim().isNotEmpty)
           'customerPhone': customerPhone.trim(),
+        if (customerAccount != null && customerAccount.trim().isNotEmpty)
+          'customerAccount': customerAccount.trim(),
       },
     ) as Map<String, dynamic>;
     return data;
+  }
+
+  /// Queries backend -> AddisPay /transaction/check-status to verify digital payment status.
+  Future<OrderModel> syncDigitalOrderStatus(String orderId) async {
+    final data =
+        await _api.postData('/orders/$orderId/pay/digital/sync') as Map<String, dynamic>;
+    return OrderModel.fromJson(data);
   }
 
   Future<OrderModel> cancelOrder({

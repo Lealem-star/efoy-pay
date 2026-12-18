@@ -20,7 +20,7 @@ import {
   roundHalfUpBps,
 } from "../pricing/pricing.service.js";
 
-const UNRESOLVED_DIGITAL_ATTEMPT_STATUSES: PaymentAttemptStatus[] = [
+export const UNRESOLVED_DIGITAL_ATTEMPT_STATUSES: PaymentAttemptStatus[] = [
   PaymentAttemptStatus.PENDING,
   PaymentAttemptStatus.AWAITING_CUSTOMER_AUTHORIZATION,
   PaymentAttemptStatus.PROCESSING,
@@ -114,8 +114,12 @@ export interface SerializedOrder {
     channel: PaymentChannel;
     status: PaymentAttemptStatus;
     amountRequestedSantim: string;
+    providerIntentRef: string | null;
     providerTxRef: string | null;
+    qrPayload: string | null;
+    checkoutUrl: string | null;
     confirmedAt: Date | null;
+    expiresAt: Date | null;
     createdAt: Date;
   }>;
   branch?: { id: string; name: string; code: string };
@@ -132,7 +136,7 @@ function generateReferenceCode(): string {
   return `EFY-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
 }
 
-async function lockOrderRow(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+export async function lockOrderRow(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
   const rows = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM \`Order\` WHERE id = ${orderId} FOR UPDATE
   `;
@@ -350,7 +354,7 @@ function computeDraftTotals(
   };
 }
 
-function serializeOrder(order: {
+export function serializeOrder(order: {
   id: string;
   merchantId: string;
   branchId: string;
@@ -401,8 +405,11 @@ function serializeOrder(order: {
     channel: PaymentChannel;
     status: PaymentAttemptStatus;
     amountRequestedSantim: bigint;
+    providerIntentRef: string | null;
     providerTxRef: string | null;
+    qrPayload: string | null;
     confirmedAt: Date | null;
+    expiresAt: Date | null;
     createdAt: Date;
   }>;
   branch?: { id: string; name: string; code: string };
@@ -473,8 +480,12 @@ function serializeOrder(order: {
             channel: attempt.channel,
             status: attempt.status,
             amountRequestedSantim: attempt.amountRequestedSantim.toString(),
+            providerIntentRef: attempt.providerIntentRef,
             providerTxRef: attempt.providerTxRef,
+            qrPayload: attempt.qrPayload,
+            checkoutUrl: attempt.qrPayload,
             confirmedAt: attempt.confirmedAt,
+            expiresAt: attempt.expiresAt,
             createdAt: attempt.createdAt,
           })),
         }
@@ -491,7 +502,7 @@ const ORDER_MUTATION_INCLUDE = {
   items: { orderBy: { id: "asc" as const } },
 };
 
-const ORDER_DETAIL_INCLUDE = {
+export const ORDER_DETAIL_INCLUDE = {
   items: { orderBy: { id: "asc" as const } },
   commissionSnapshot: true,
   paymentAttempts: {
@@ -500,8 +511,11 @@ const ORDER_DETAIL_INCLUDE = {
       channel: true,
       status: true,
       amountRequestedSantim: true,
+      providerIntentRef: true,
       providerTxRef: true,
+      qrPayload: true,
       confirmedAt: true,
+      expiresAt: true,
       createdAt: true,
     },
     orderBy: { createdAt: "desc" as const },

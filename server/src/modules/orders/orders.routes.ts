@@ -1,22 +1,23 @@
 import { Router } from "express";
 import { z } from "zod";
-import { getPrismaClient } from "../../config/prisma.js";
 import {
   OrderStatus,
   ProviderCode,
   RoleCode,
 } from "../../generated/prisma/enums.js";
 import {
-  assertBranchAccess,
   authenticate,
   requireActiveMerchant,
   requirePermission,
   requireRole,
 } from "../../middleware/auth.js";
 import { AppError } from "../../utils/appError.js";
-import { normalizeEthiopianPhone } from "../../utils/phone.js";
 import { parseSchema } from "../../utils/validate.js";
-import { UnconfiguredAddisPayAdapter } from "../providers/provider.interfaces.js";
+import { isAddisPayConfigured } from "../providers/addispay.adapter.js";
+import {
+  initiateHostedDigitalPayment,
+  syncDigitalOrderStatus,
+} from "./digital-payment.service.js";
 import {
   addOrderItem,
   cancelOrder,
@@ -126,11 +127,10 @@ const digitalPaySchema = z
       ProviderCode.AWASH,
     ]),
     channel: z.enum(["QR", "USSD_PUSH"]),
-    customerPhone: z.string().trim().min(9).max(20).optional(),
+    customerPhone: z.string().trim().min(6).max(32).optional(),
+    customerAccount: z.string().trim().min(6).max(32).optional(),
   })
   .strict();
-
-const addisPayAdapter = new UnconfiguredAddisPayAdapter();
 
 const listOrdersQuerySchema = z
   .object({
@@ -194,7 +194,15 @@ ordersRouter.get(
   requirePermission("order:read"),
   async (req, res, next) => {
     try {
-      const order = await getOrderDetail(req.auth!, String(req.params.orderId));
+      const orderId = String(req.params.orderId);
+      let order = await getOrderDetail(req.auth!, orderId);
+      if (order.status === OrderStatus.AWAITING_PAYMENT && isAddisPayConfigured()) {
+        try {
+          order = await syncDigitalOrderStatus(req.auth!, orderId, req.ip ?? null);
+        } catch {
+          // Keep current order snapshot when background sync hits transient gateway error
+        }
+      }
       res.status(200).json({ success: true, data: order });
     } catch (err) {
       next(err);
@@ -360,82 +368,45 @@ ordersRouter.post(
   requireActiveMerchant,
   async (req, res, next) => {
     try {
-      const idempotencyKey = req.header("idempotency-key")?.trim();
-      if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 64) {
-        throw new AppError(
-          "Idempotency-Key header (8-64 chars) is required for digital payment initiation",
-          400,
-          "INVALID_IDEMPOTENCY_KEY"
-        );
-      }
-
+      const idempotencyKey = req.header("idempotency-key")?.trim() ?? "";
       const body = parseSchema(digitalPaySchema, req.body);
-      let normalizedCustomerPhone: string | undefined;
-      if (body.channel === "USSD_PUSH") {
-        if (!body.customerPhone) {
-          throw new AppError(
-            "Customer phone number is required for payment prompt initiation",
-            400,
-            "VALIDATION_ERROR"
-          );
-        }
-        normalizedCustomerPhone = normalizeEthiopianPhone(body.customerPhone);
-      }
 
-      const prisma = getPrismaClient();
-      if (!prisma) {
-        throw new AppError("Database is not configured", 503, "DATABASE_UNAVAILABLE");
-      }
-
-      const orderId = String(req.params.orderId);
-      const order = await prisma.order.findUnique({
-        where: { id: orderId },
-        select: {
-          id: true,
-          merchantId: true,
-          branchId: true,
-          status: true,
-          totalPayableSantim: true,
+      const result = await initiateHostedDigitalPayment(
+        req.auth!,
+        String(req.params.orderId),
+        {
+          idempotencyKey,
+          providerCode: body.providerCode,
+          channel: body.channel,
+          customerPhone: body.customerPhone,
+          customerAccount: body.customerAccount,
         },
+        req.ip ?? null
+      );
+
+      res.status(200).json({
+        success: true,
+        data: result,
       });
-      if (!order || order.merchantId !== req.auth!.merchantId) {
-        throw new AppError("Order not found", 404, "NOT_FOUND");
-      }
-      await assertBranchAccess(req.auth!, order.branchId);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
-      if (order.status !== OrderStatus.AWAITING_PAYMENT) {
-        throw new AppError(
-          `Order must be AWAITING_PAYMENT before initiating digital payment (current: ${order.status})`,
-          409,
-          "INVALID_ORDER_STATUS"
-        );
-      }
-
-      const provider = await prisma.paymentProvider.findUnique({
-        where: { code: body.providerCode },
-      });
-      if (!provider || !provider.isActive) {
-        throw new AppError("Selected payment provider is not available", 400, "PROVIDER_UNAVAILABLE");
-      }
-
-      if (body.channel === "QR") {
-        if (!provider.supportsQr) {
-          throw new AppError("QR payment is not supported by this provider", 400, "UNSUPPORTED_CHANNEL");
-        }
-        await addisPayAdapter.initiateQr();
-      } else {
-        if (!provider.supportsUssdPush) {
-          throw new AppError("Payment prompt is not supported by this provider", 400, "UNSUPPORTED_CHANNEL");
-        }
-        await addisPayAdapter.initiateUssdPush();
-      }
-
-      // Unreachable until AddisPay live integration replaces UnconfiguredAddisPayAdapter
-      void normalizedCustomerPhone;
-      res.status(501).json({
-        success: false,
-        error: { code: "PROVIDER_NOT_CONFIGURED", message: "AddisPay integration pending" },
-      });
+ordersRouter.post(
+  "/orders/:orderId/pay/digital/sync",
+  authenticate,
+  requireRole(RoleCode.OWNER, RoleCode.CASHIER),
+  requirePermission("order:read"),
+  async (req, res, next) => {
+    try {
+      const order = await syncDigitalOrderStatus(
+        req.auth!,
+        String(req.params.orderId),
+        req.ip ?? null
+      );
+      res.status(200).json({ success: true, data: order });
     } catch (err) {
       next(err);
     }

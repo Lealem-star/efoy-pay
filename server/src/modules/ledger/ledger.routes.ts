@@ -1,10 +1,12 @@
 import { Router } from "express";
+import { z } from "zod";
 import { getPrismaClient } from "../../config/prisma.js";
 import {
   LedgerAccountType,
   LedgerDirection,
   LedgerJournalType,
   RoleCode,
+  WithdrawalDestinationType,
 } from "../../generated/prisma/enums.js";
 import {
   authenticate,
@@ -19,6 +21,10 @@ import {
   scopeKeys,
 } from "./chartOfAccounts.js";
 import { getAccountBalance } from "./ledger.service.js";
+import {
+  listCashierTipWithdrawals,
+  withdrawCashierTips,
+} from "./withdrawal.service.js";
 
 export const ledgerRouter = Router();
 
@@ -112,6 +118,78 @@ ledgerRouter.get(
           totalDebitedSantim: balance.totalDebitSantim,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const tipWithdrawBodySchema = z
+  .object({
+    destinationType: z.nativeEnum(WithdrawalDestinationType),
+    destinationAccount: z.string().trim().min(9).max(32),
+    amountSantim: z
+      .union([z.string().regex(/^\d+$/), z.number().int().positive()])
+      .transform((v) => BigInt(v)),
+  })
+  .strict();
+
+ledgerRouter.get(
+  "/wallets/tips/withdrawals",
+  authenticate,
+  requireRole(RoleCode.CASHIER),
+  requirePermission("wallet:tips:read"),
+  async (req, res, next) => {
+    try {
+      const merchantId = requireMerchantScope(req);
+      const rows = await listCashierTipWithdrawals({
+        merchantId,
+        userId: req.auth!.userId,
+      });
+      res.status(200).json({ success: true, data: rows });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+ledgerRouter.post(
+  "/wallets/tips/withdraw",
+  authenticate,
+  requireRole(RoleCode.CASHIER),
+  requirePermission("wallet:tips:read"),
+  async (req, res, next) => {
+    try {
+      const merchantId = requireMerchantScope(req);
+      const parsed = tipWithdrawBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          parsed.error.issues[0]?.message ?? "Invalid tip withdrawal payload",
+          400,
+          "VALIDATION_ERROR"
+        );
+      }
+
+      const rawIdem = req.header("Idempotency-Key")?.trim();
+      if (!rawIdem || rawIdem.length < 6 || rawIdem.length > 64) {
+        throw new AppError(
+          "Idempotency-Key header (6-64 chars) is required for tip withdrawals",
+          400,
+          "VALIDATION_ERROR"
+        );
+      }
+
+      const result = await withdrawCashierTips({
+        merchantId,
+        userId: req.auth!.userId,
+        destinationType: parsed.data.destinationType,
+        destinationAccount: parsed.data.destinationAccount,
+        amountSantim: parsed.data.amountSantim,
+        idempotencyKey: rawIdem,
+      });
+
+      const statusCode = result.withdrawal.status === "PROCESSING" ? 202 : 200;
+      res.status(statusCode).json({ success: true, data: result });
     } catch (err) {
       next(err);
     }

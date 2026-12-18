@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/theme/efoy_theme.dart';
@@ -20,6 +21,7 @@ class PaymentPendingScreen extends StatefulWidget {
     required this.providerCode,
     this.channel = 'USSD_PUSH',
     this.customerPhone,
+    this.customerAccount,
     this.triggerInitiation = true,
   });
 
@@ -27,6 +29,7 @@ class PaymentPendingScreen extends StatefulWidget {
   final String providerCode;
   final String channel;
   final String? customerPhone;
+  final String? customerAccount;
   final bool triggerInitiation;
 
   @override
@@ -42,12 +45,23 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
   Timer? _countdownTimer;
   Timer? _pollTimer;
   String? _statusMessage;
+  String? _checkoutUrl;
+  String? _providerIntentRef;
 
   @override
   void initState() {
     super.initState();
     _order = widget.order;
-    if (widget.triggerInitiation) {
+    final activeAttempt = widget.order.activeDigitalAttempt;
+    if (activeAttempt != null) {
+      _checkoutUrl = activeAttempt.checkoutUrl;
+      _providerIntentRef = activeAttempt.providerIntentRef;
+      if (activeAttempt.expiresAt != null) {
+        final diff = activeAttempt.expiresAt!.difference(DateTime.now()).inSeconds;
+        if (diff > 0) _secondsRemaining = diff;
+      }
+    }
+    if (widget.triggerInitiation && _checkoutUrl == null) {
       _initiateDigital();
     } else {
       _startTimers();
@@ -92,16 +106,52 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
 
     try {
       final app = context.read<AppController>();
-      await app.posRepo.initiateDigitalPayment(
+      final res = await app.posRepo.initiateDigitalPayment(
         orderId: _order.id,
         providerCode: widget.providerCode,
         channel: widget.channel,
         idempotencyKey: app.generateIdempotencyKey('dig'),
         customerPhone: widget.customerPhone,
+        customerAccount: widget.customerAccount,
       );
-      if (mounted) {
-        _startTimers();
+      if (!mounted) return;
+      final status = res['status'] as String?;
+      final orderStatus = res['orderStatus'] as String?;
+      if (status == 'SUCCESSFUL' || orderStatus == 'PAID') {
+        _countdownTimer?.cancel();
+        _pollTimer?.cancel();
+        OrderModel finalOrder = _order;
+        try {
+          finalOrder = await app.posRepo.getOrderDetail(_order.id);
+        } catch (_) {}
+        await app.refreshHomeData(silent: true);
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => PaymentResultScreen(
+              order: finalOrder,
+              outcome: PaymentOutcome.successful,
+              providerCode: finalOrder.settledProviderCode ?? widget.providerCode,
+            ),
+          ),
+        );
+        return;
       }
+
+      final checkoutUrl =
+          (res['checkoutUrl'] as String?) ?? (res['qrPayload'] as String?);
+      final intentRef = res['providerIntentRef'] as String?;
+      final expRaw = res['expiresAt'] as String?;
+      final expDt = expRaw != null ? DateTime.tryParse(expRaw) : null;
+      setState(() {
+        _checkoutUrl = checkoutUrl;
+        _providerIntentRef = intentRef;
+        if (expDt != null) {
+          final secs = expDt.difference(DateTime.now()).inSeconds;
+          if (secs > 0) _secondsRemaining = secs;
+        }
+      });
+      _startTimers();
     } on ApiException catch (apiErr) {
       if (!mounted) return;
       if (apiErr.isProviderNotConfigured) {
@@ -139,9 +189,14 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
 
     try {
       final app = context.read<AppController>();
-      final latest = await app.posRepo.getOrderDetail(_order.id);
+      final latest = await app.posRepo.syncDigitalOrderStatus(_order.id);
       if (!mounted) return;
       _order = latest;
+      final activeAttempt = latest.activeDigitalAttempt;
+      if (activeAttempt?.checkoutUrl != null && _checkoutUrl == null) {
+        _checkoutUrl = activeAttempt!.checkoutUrl;
+        _providerIntentRef = activeAttempt.providerIntentRef;
+      }
 
       if (latest.status == 'PAID') {
         _countdownTimer?.cancel();
@@ -171,11 +226,38 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
             ),
           ),
         );
-      } else if (!silent) {
-        setState(() {
-          _statusMessage =
-              'Order is still ${latest.status}. Wait for provider confirmation.';
-        });
+      } else {
+        final failedAttempt = latest.paymentAttempts
+            .where((a) =>
+                a.channel != 'CASH' &&
+                (a.status == 'FAILED' ||
+                    a.status == 'EXPIRED' ||
+                    a.status == 'CANCELLED'))
+            .toList();
+        if (failedAttempt.isNotEmpty && latest.activeDigitalAttempt == null) {
+          _countdownTimer?.cancel();
+          _pollTimer?.cancel();
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => PaymentResultScreen(
+                order: latest,
+                outcome: failedAttempt.first.status == 'EXPIRED'
+                    ? PaymentOutcome.expired
+                    : failedAttempt.first.status == 'CANCELLED'
+                        ? PaymentOutcome.cancelled
+                        : PaymentOutcome.failed,
+                providerCode: widget.providerCode,
+              ),
+            ),
+          );
+          return;
+        }
+        if (!silent) {
+          setState(() {
+            _statusMessage =
+                'Order is still ${latest.status}. Wait for customer completion on AddisPay.';
+          });
+        }
       }
     } catch (err) {
       if (!silent && mounted) {
@@ -308,42 +390,164 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                         label: s.t('tx_ref'),
                         value: _order.referenceCode,
                       ),
+                      if (_providerIntentRef != null)
+                        _DarkMetaRow(
+                          label: 'AddisPay Ref',
+                          value: _providerIntentRef!.length > 14
+                              ? '${_providerIntentRef!.substring(0, 14)}...'
+                              : _providerIntentRef!,
+                        ),
                       if (widget.customerPhone != null)
                         _DarkMetaRow(
                           label: s.t('masked_phone'),
                           value: PhoneUtils.maskEthiopian(widget.customerPhone!),
+                        )
+                      else if (widget.customerAccount != null)
+                        _DarkMetaRow(
+                          label: 'Customer Account',
+                          value: _maskAccount(widget.customerAccount!),
                         ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                // PIN security rule reminder (Screen 08)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: EfoyColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.verified_user_outlined,
-                          color: EfoyColors.emerald, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          s.t('pin_security_notice'),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: EfoyColors.textPrimary,
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
+                if (widget.channel == 'USSD_PUSH' &&
+                    (widget.customerAccount != null || widget.customerPhone != null)) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: EfoyColors.emeraldSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.sms_outlined,
+                          color: EfoyColors.emeraldDark,
+                          size: 20,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Waiting for customer PIN confirmation.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: EfoyColors.emeraldDark,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
+                if (_checkoutUrl != null && _checkoutUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: EfoyColors.surface,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Scan QR to Pay via AddisPay',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: EfoyColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: EfoyColors.border),
+                          ),
+                          child: QrImageView(
+                            data: _checkoutUrl!,
+                            version: QrVersions.auto,
+                            size: 196,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final app = context.read<AppController>();
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final ok = await app.shareService.openUrl(_checkoutUrl!);
+                                  if (!ok && mounted) {
+                                    await app.shareService.copyText(_checkoutUrl!);
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Browser unavailable; checkout link copied.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                                label: const Text('Open Page'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final app = context.read<AppController>();
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final msg =
+                                      'Pay ${EtbFormatter.formatEtb(_order.totalPayableSantim)} for Efoy Pay Order ${_order.referenceCode}: $_checkoutUrl';
+                                  final ok = await app.shareService.shareText(
+                                    subject: 'Efoy Pay Payment Link',
+                                    message: msg,
+                                  );
+                                  if (!ok && mounted) {
+                                    await app.shareService.copyText(_checkoutUrl!);
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Payment link copied.'),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.share_outlined, size: 17),
+                                label: const Text('Share Link'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          onPressed: () async {
+                            final app = context.read<AppController>();
+                            final messenger = ScaffoldMessenger.of(context);
+                            await app.shareService.copyText(_checkoutUrl!);
+                            if (!mounted) return;
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Checkout link copied to clipboard.'),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: const Text('Copy Checkout URL'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 14),
                   EfoyErrorBanner(message: _statusMessage!),
@@ -380,6 +584,12 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
       ),
     );
   }
+}
+
+String _maskAccount(String raw) {
+  final clean = raw.replaceAll(RegExp(r'\s+'), '');
+  if (clean.length <= 4) return '****';
+  return '****${clean.substring(clean.length - 4)}';
 }
 
 class _DarkMetaRow extends StatelessWidget {

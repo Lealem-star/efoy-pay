@@ -8,6 +8,7 @@ import '../../../data/models/auth_models.dart';
 import '../../../data/models/pos_models.dart';
 import '../../../state/app_controller.dart';
 import '../../profile/presentation/cashier_profile_screen.dart';
+import '../../profile/presentation/cashier_wallet_screen.dart';
 import '../../profile/presentation/mobile_settings_screen.dart';
 import '../../shared/efoy_widgets.dart';
 import '../../shared/sales_analytics_view.dart';
@@ -32,59 +33,6 @@ class PosHomeScreen extends StatefulWidget {
 
 class _PosHomeScreenState extends State<PosHomeScreen> {
   String? _quickCatId;
-
-  Future<void> _showQrTillSheet(UserProfile user) async {
-    final merchant = context.read<AppController>().merchant;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Pay at ${user.fullName}\'s till',
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${merchant?.displayName ?? 'Merchant'} QR activates when live AddisPay payment provider credentials are connected.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: EfoyColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                width: 170,
-                height: 170,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: EfoyColors.border),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2_rounded,
-                  size: 112,
-                  color: EfoyColors.navy,
-                ),
-              ),
-              const SizedBox(height: 18),
-              EfoyPrimaryButton(
-                label: 'Close',
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -164,11 +112,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Show QR Till',
-            icon: Icon(Icons.qr_code_2_rounded, color: textCol),
-            onPressed: () => _showQrTillSheet(user),
-          ),
           const LanguageSwitchButton(compact: true),
           const SizedBox(width: 6),
           InkWell(
@@ -213,19 +156,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: s.t('logout'),
-            icon: Icon(Icons.logout_rounded, color: textCol),
-            onPressed: () {
-              if (widget.isPushedFromOwner) {
-                Navigator.of(context).pop();
-              } else if (controller.biometricEnabled) {
-                controller.exitToLogin();
-              } else {
-                controller.logout();
-              }
-            },
-          ),
+          const SizedBox(width: 12),
         ],
       ),
       body: RefreshIndicator(
@@ -237,7 +168,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
               EfoyResponsive.horizontalPadding(context),
               14,
               EfoyResponsive.horizontalPadding(context),
-              96,
+              controller.cartItemCount > 0 ? 172 : 112,
             ),
             children: [
             if (merchant != null && !merchant.isActive)
@@ -304,69 +235,6 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                   value: EtbFormatter.formatAmount(salesTodaySantim),
                 ),
               ],
-            ),
-            const SizedBox(height: 14),
-            // Quick Tile Row (My Wallet & My Sales)
-            Row(
-              children: [
-                Expanded(
-                  child: _QuickTileCard(
-                    icon: Icons.account_balance_wallet_outlined,
-                    iconBg: EfoyColors.emeraldSoft,
-                    iconColor: EfoyColors.emerald,
-                    label: s.t('my_wallet'),
-                    onTap: () => _openWalletOrProfile(context, user),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _QuickTileCard(
-                    icon: Icons.trending_up_rounded,
-                    iconBg: brandSoft,
-                    iconColor: brandCol,
-                    label: s.t('my_sales'),
-                    onTap: () {
-                      final myOrders = controller.recentOrders
-                          .where((o) => o.cashierUserId == user.id)
-                          .toList();
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => EmployeeSalesReportScreen(
-                            titleOverride: s.t('my_sales'),
-                            fullName: user.fullName,
-                            roleLabel: user.role,
-                            phone: user.phone ?? '',
-                            isActive: user.status == 'ACTIVE',
-                            orders: myOrders,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            // Primary POS Action — centered One-Time Sale pill
-            Center(
-              child: OutlinedButton.icon(
-                onPressed: () => showOneTimeSaleDialog(context),
-                icon: const Icon(
-                  Icons.add_circle_outline,
-                  color: EfoyColors.emerald,
-                ),
-                label: Text(
-                  s.t('one_time_sale'),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: EfoyColors.surfaceOf(context),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 22,
-                  ),
-                ),
-              ),
             ),
             if (cats.isNotEmpty) ...[
               const SizedBox(height: 18),
@@ -479,14 +347,19 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  s.t('recent_transactions'),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: textCol,
+                Expanded(
+                  child: Text(
+                    s.t('recent_transactions'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: textCol,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 TextButton(
                   onPressed: () {
                     Navigator.of(context).push(
@@ -535,10 +408,14 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: controller.cartItemCount > 0
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (controller.cartItemCount > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                 child: Row(
                   children: [
                     OutlinedButton(
@@ -613,8 +490,33 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                   ],
                 ),
               ),
-            )
-          : null,
+            _CashierBottomNav(
+              walletLabel: s.t('my_wallet'),
+              oneTimeSaleLabel: s.t('one_time_sale'),
+              salesLabel: s.t('my_sales'),
+              onWalletTap: () => _openWalletOrProfile(context, user),
+              onOneTimeSaleTap: () => showOneTimeSaleDialog(context),
+              onSalesTap: () {
+                final myOrders = controller.recentOrders
+                    .where((o) => o.cashierUserId == user.id)
+                    .toList();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => EmployeeSalesReportScreen(
+                      titleOverride: s.t('my_sales'),
+                      fullName: user.fullName,
+                      roleLabel: user.role,
+                      phone: user.phone ?? '',
+                      isActive: user.status == 'ACTIVE',
+                      orders: myOrders,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -623,7 +525,13 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       Navigator.of(context).pop();
       return;
     }
-    _openProfileOrSettings(context, user);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => user.isOwner
+            ? const MobileSettingsScreen()
+            : const CashierWalletScreen(),
+      ),
+    );
   }
 
   void _openProfileOrSettings(BuildContext context, UserProfile user) {
@@ -719,52 +627,147 @@ class _BranchSelectorBar extends StatelessWidget {
   }
 }
 
-class _QuickTileCard extends StatelessWidget {
-  const _QuickTileCard({
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-    required this.label,
-    required this.onTap,
+class _CashierBottomNav extends StatelessWidget {
+  const _CashierBottomNav({
+    required this.walletLabel,
+    required this.oneTimeSaleLabel,
+    required this.salesLabel,
+    required this.onWalletTap,
+    required this.onOneTimeSaleTap,
+    required this.onSalesTap,
   });
 
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-  final String label;
-  final VoidCallback onTap;
+  final String walletLabel;
+  final String oneTimeSaleLabel;
+  final String salesLabel;
+  final VoidCallback onWalletTap;
+  final VoidCallback onOneTimeSaleTap;
+  final VoidCallback onSalesTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-        decoration: BoxDecoration(
-          color: EfoyColors.surfaceOf(context),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: EfoyColors.borderOf(context)),
-        ),
-        child: Column(
-          children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: iconBg,
-              child: Icon(icon, color: iconColor, size: 20),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: EfoyColors.textPrimaryOf(context),
+    final surf = EfoyColors.surfaceOf(context);
+    final borderCol = EfoyColors.borderOf(context);
+    final textCol = EfoyColors.textPrimaryOf(context);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: surf,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderCol),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onWalletTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 22,
+                      color: EfoyColors.emerald,
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        walletLabel,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: textCol,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: onOneTimeSaleTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                decoration: BoxDecoration(
+                  color: EfoyColors.emerald,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.add_circle_outline_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        oneTimeSaleLabel,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: onSalesTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.trending_up_rounded,
+                      size: 22,
+                      color: EfoyColors.brandOf(context),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        salesLabel,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: textCol,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import 'package:efoy_pay/app.dart';
 import 'package:efoy_pay/core/auth/biometric_service.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:efoy_pay/core/config/app_config.dart';
 import 'package:efoy_pay/core/network/api_client.dart';
 import 'package:efoy_pay/core/platform/device_share_service.dart';
@@ -18,6 +19,8 @@ import 'package:efoy_pay/core/utils/phone_utils.dart';
 import 'package:efoy_pay/features/owner/presentation/owner_shell_screen.dart';
 import 'package:efoy_pay/features/owner/presentation/owner_workspace_screen.dart';
 import 'package:efoy_pay/features/pos/presentation/checkout_screen.dart';
+import 'package:efoy_pay/features/profile/presentation/cashier_profile_screen.dart';
+import 'package:efoy_pay/features/profile/presentation/cashier_wallet_screen.dart';
 import 'package:efoy_pay/features/shared/efoy_widgets.dart';
 import 'package:efoy_pay/state/app_controller.dart';
 
@@ -488,11 +491,13 @@ void main() {
     expect(find.text('0.75 ETB'), findsOneWidget); // 1.5% customer-paid fee
     expect(find.text('50.75 ETB'), findsOneWidget); // customer total
     await tester.enterText(
-      find.widgetWithText(TextField, 'Customer Phone (09... / 07...)'),
+      find.widgetWithText(TextField, 'Customer Phone or Bank Account'),
       '0911223344',
     );
     final sendBtn = find.text('Send Digital Payment Request');
     await tester.scrollUntilVisible(sendBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(sendBtn);
+    await tester.pumpAndSettle();
     await tester.tap(sendBtn);
     await tester.pumpAndSettle();
 
@@ -533,7 +538,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello, Tigist Cashier (CASHIER)'), findsOneWidget);
+    expect(find.byIcon(Icons.logout_rounded), findsNothing);
+    expect(find.byIcon(Icons.qr_code_2_rounded), findsNothing);
+    expect(find.text('My Wallet'), findsOneWidget);
     expect(find.text('One-Time Sale'), findsOneWidget);
+    expect(find.text('My Sales'), findsOneWidget);
+    final walletX = tester.getCenter(find.text('My Wallet')).dx;
+    final oneTimeX = tester.getCenter(find.text('One-Time Sale')).dx;
+    final salesX = tester.getCenter(find.text('My Sales')).dx;
+    expect(walletX, lessThan(oneTimeX));
+    expect(oneTimeX, lessThan(salesX));
     expect(tester.takeException(), isNull);
   });
 
@@ -890,5 +904,797 @@ void main() {
     await tester.tap(find.text('Share'));
     await tester.pumpAndSettle();
     expect(shareStub.lastSharedMessage, contains('492817'));
+  });
+
+  test('loginWithBiometric saves rotated refresh token immediately before loading profile',
+      () async {
+    final storage = InMemorySessionStorage();
+    final bioStorage = InMemoryBiometricPreferenceStorage();
+    await bioStorage.writeSettings(
+      const BiometricSettingsRecord(
+        enabled: true,
+        preferredOnLogin: true,
+        lastLoginIdentifier: '+251911223344',
+        normalizedIdentifier: '+251911223344',
+        maskedIdentifier: '+25191****44',
+        displayName: 'Tigist Cashier',
+        savedRefreshToken: 'refresh-1',
+      ),
+    );
+    var failGetMe = true;
+    final usedRefreshTokens = <String>[];
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/auth/refresh')) {
+        final token = (jsonDecode(request.body) as Map<String, dynamic>)['refreshToken']
+            as String;
+        usedRefreshTokens.add(token);
+        if (token == 'refresh-1') {
+          return _jsonOk({
+            'accessToken': 'access-2',
+            'refreshToken': 'refresh-2',
+          });
+        }
+        if (token == 'refresh-2') {
+          return _jsonOk({
+            'accessToken': 'access-3',
+            'refreshToken': 'refresh-3',
+          });
+        }
+        return _jsonErr('UNAUTHORIZED', 'Refresh token reuse detected.', 401);
+      }
+      if (path.endsWith('/auth/me')) {
+        if (failGetMe) {
+          return http.Response('Gateway error', 502);
+        }
+        return _jsonOk({
+          'id': 'usr-cashier',
+          'fullName': 'Tigist Cashier',
+          'phone': '+251911223344',
+          'role': 'CASHIER',
+          'merchantId': 'mer-1',
+          'status': 'ACTIVE',
+          'preferredLanguage': 'en',
+          'branches': [
+            {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+          ],
+        });
+      }
+      if (path.endsWith('/branches')) {
+        return _jsonOk([
+          {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+        ]);
+      }
+      if (path.endsWith('/merchant/profile')) {
+        return _jsonOk({
+          'id': 'mer-1',
+          'businessName': 'Zema Coffee House',
+          'displayName': 'Zema Coffee House',
+          'primaryPhone': '+251911223344',
+          'status': 'ACTIVE',
+          'tippingEnabled': true,
+          'taxRateBps': 0,
+          'maxDiscountBps': 0,
+          'industry': {'code': 'RESTAURANT_CAFE', 'name': 'Restaurants & Cafes'},
+        });
+      }
+      if (path.endsWith('/wallets/tips')) {
+        return _jsonOk({
+          'walletType': 'CASHIER_TIP',
+          'currency': 'ETB',
+          'availableSantim': '0',
+          'totalCreditedSantim': '0',
+          'totalDebitedSantim': '0',
+        });
+      }
+      if (path.endsWith('/orders')) {
+        return _jsonOk({
+          'items': [],
+          'pagination': {'page': 1, 'limit': 50, 'total': 0, 'totalPages': 1},
+        });
+      }
+      if (path.endsWith('/payment-providers')) {
+        return _jsonOk({'gatewayConfigured': false, 'providers': []});
+      }
+      if (path.endsWith('/catalog')) {
+        return _jsonOk({'categories': [], 'items': []});
+      }
+      return http.Response('{}', 404);
+    });
+
+    final apiClient = ApiClient(
+      storage: storage,
+      httpClient: mockHttp,
+      baseUrl: AppConfig.apiBaseUrl,
+    );
+    final controller = AppController(
+      storage: storage,
+      apiClient: apiClient,
+      biometricService: StubBiometricAuthService(supported: true, shouldSucceed: true),
+      biometricStorage: bioStorage,
+    );
+    await controller.initialize();
+
+    await expectLater(controller.loginWithBiometric(), throwsA(anything));
+    final savedAfterFail = await bioStorage.readSettings();
+    expect(savedAfterFail.savedRefreshToken, 'refresh-2');
+
+    failGetMe = false;
+    final ok = await controller.loginWithBiometric();
+    expect(ok, isTrue);
+    expect(usedRefreshTokens, ['refresh-1', 'refresh-2']);
+    final savedAfterOk = await bioStorage.readSettings();
+    expect(savedAfterOk.savedRefreshToken, 'refresh-3');
+  });
+
+  testWidgets('Hosted AddisPay digital checkout renders QR code, link actions, and confirms on sync',
+      (tester) async {
+    final storage = InMemorySessionStorage();
+    final shareStub = StubDeviceShareService();
+    var isPaid = false;
+
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/auth/login')) {
+        return _jsonOk({
+          'accessToken': 'mock-access',
+          'refreshToken': 'mock-refresh',
+          'user': {
+            'id': 'usr-cashier',
+            'fullName': 'Tigist Cashier',
+            'phone': '+251911223344',
+            'role': 'CASHIER',
+            'merchantId': 'mer-1',
+            'assignedBranchIds': ['br-1'],
+            'preferredLanguage': 'en',
+          },
+        });
+      }
+      if (path.endsWith('/auth/me')) {
+        return _jsonOk({
+          'id': 'usr-cashier',
+          'fullName': 'Tigist Cashier',
+          'phone': '+251911223344',
+          'role': 'CASHIER',
+          'merchantId': 'mer-1',
+          'status': 'ACTIVE',
+          'preferredLanguage': 'en',
+          'branches': [
+            {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+          ],
+        });
+      }
+      if (path.endsWith('/branches')) {
+        return _jsonOk([
+          {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+        ]);
+      }
+      if (path.endsWith('/merchant/profile')) {
+        return _jsonOk({
+          'id': 'mer-1',
+          'businessName': 'Zema Coffee House',
+          'displayName': 'Zema Coffee House',
+          'primaryPhone': '+251911223344',
+          'status': 'ACTIVE',
+          'tippingEnabled': true,
+          'taxRateBps': 0,
+          'maxDiscountBps': 0,
+          'industry': {'code': 'RESTAURANT_CAFE', 'name': 'Restaurants & Cafes'},
+        });
+      }
+      if (path.endsWith('/wallets/tips')) {
+        return _jsonOk({
+          'walletType': 'CASHIER_TIP',
+          'currency': 'ETB',
+          'availableSantim': isPaid ? '500' : '0',
+          'totalCreditedSantim': isPaid ? '500' : '0',
+          'totalDebitedSantim': '0',
+        });
+      }
+      if (path.endsWith('/payment-providers')) {
+        return _jsonOk({
+          'gatewayConfigured': true,
+          'providers': [
+            {
+              'code': 'CASH',
+              'name': 'Cash',
+              'supportsQr': false,
+              'supportsUssdPush': false,
+              'defaultExpirySeconds': 0,
+              'operational': true,
+              'availabilityReason': 'Active',
+            },
+            {
+              'code': 'TELEBIRR',
+              'name': 'Telebirr',
+              'supportsQr': true,
+              'supportsUssdPush': true,
+              'defaultExpirySeconds': 90,
+              'operational': true,
+              'availabilityReason': 'Active via AddisPay Hosted Checkout v2',
+            },
+          ],
+        });
+      }
+      if (path.endsWith('/pricing/quote')) {
+        return _jsonOk({
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'baseAmountSantim': '10000',
+          'taxSantim': '0',
+          'platformFeeSantim': '150',
+          'providerFeeSantim': '0',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'appliedScope': 'GLOBAL',
+        });
+      }
+      if (path.endsWith('/orders') && request.method == 'POST') {
+        return _jsonOk({
+          'id': 'ord-dig-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 2,
+          'referenceCode': 'EFY-HOSTED1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '0',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10000',
+          'status': 'DRAFT',
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T06:00:00.000Z',
+          'items': const [],
+        }, status: 201);
+      }
+      if (path.endsWith('/orders/ord-dig-1/confirm')) {
+        return _jsonOk({
+          'id': 'ord-dig-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 2,
+          'referenceCode': 'EFY-HOSTED1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'status': 'AWAITING_PAYMENT',
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T06:00:00.000Z',
+          'items': const [],
+        });
+      }
+      if (path.endsWith('/orders/ord-dig-1/pay/digital')) {
+        return _jsonOk({
+          'paymentAttemptId': 'att-dig-1',
+          'orderId': 'ord-dig-1',
+          'referenceCode': 'EFY-HOSTED1',
+          'providerCode': 'TELEBIRR',
+          'channel': 'QR',
+          'status': 'AWAITING_CUSTOMER_AUTHORIZATION',
+          'providerIntentRef': 'uuid-hosted-1',
+          'checkoutUrl': 'https://uat.checkout.addispay.et/pay/uuid-hosted-1',
+          'qrPayload': 'https://uat.checkout.addispay.et/pay/uuid-hosted-1',
+          'totalPayableSantim': '10150',
+          'expiresAt': '2026-12-18T06:30:00.000Z',
+          'idempotentReplay': false,
+        });
+      }
+      if (path.endsWith('/orders/ord-dig-1/pay/digital/sync')) {
+        return _jsonOk({
+          'id': 'ord-dig-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 2,
+          'referenceCode': 'EFY-HOSTED1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'status': isPaid ? 'PAID' : 'AWAITING_PAYMENT',
+          'settledProviderCode': isPaid ? 'TELEBIRR' : null,
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T06:00:00.000Z',
+          'items': const [],
+          'paymentAttempts': [
+            {
+              'id': 'att-dig-1',
+              'channel': 'QR',
+              'status': isPaid ? 'SUCCESSFUL' : 'AWAITING_CUSTOMER_AUTHORIZATION',
+              'amountRequestedSantim': '10150',
+              'providerIntentRef': 'uuid-hosted-1',
+              'checkoutUrl': 'https://uat.checkout.addispay.et/pay/uuid-hosted-1',
+            }
+          ],
+        });
+      }
+      if (path.endsWith('/orders') && request.method == 'GET') {
+        return _jsonOk({
+          'items': [],
+          'pagination': {'page': 1, 'limit': 50, 'total': 0, 'totalPages': 1},
+        });
+      }
+      if (path.endsWith('/catalog')) {
+        return _jsonOk({'categories': [], 'items': []});
+      }
+      return http.Response('{}', 404);
+    });
+
+    final controller = AppController(
+      storage: storage,
+      apiClient: ApiClient(
+        storage: storage,
+        httpClient: mockHttp,
+        baseUrl: AppConfig.apiBaseUrl,
+      ),
+      biometricService: StubBiometricAuthService(),
+      biometricStorage: InMemoryBiometricPreferenceStorage(),
+      shareService: shareStub,
+    );
+    await controller.login(identifier: '0911223344', secret: '123456');
+    controller.addOneTimeItem(
+      itemName: 'Special Kitfo',
+      unitPriceSantim: BigInt.from(10000),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppController>.value(
+        value: controller,
+        child: const MaterialApp(
+          home: CheckoutScreen(initialProviderCode: 'TELEBIRR'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Account Prompt'), findsOneWidget);
+    await tester.tap(find.text('Customer QR'));
+    await tester.pumpAndSettle();
+
+    final sendBtn = find.text('Send Digital Payment Request');
+    await tester.scrollUntilVisible(sendBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(sendBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(sendBtn);
+    await tester.pumpAndSettle();
+
+    // Pending screen shows scannable QR code and checkout link controls
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('Scan QR to Pay via AddisPay'), findsOneWidget);
+
+    final openBtn = find.text('Open Page');
+    await tester.scrollUntilVisible(openBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(openBtn);
+    await tester.pumpAndSettle();
+    expect(
+      shareStub.lastOpenedUrl,
+      'https://uat.checkout.addispay.et/pay/uuid-hosted-1',
+    );
+
+    final shareBtn = find.text('Share Link');
+    await tester.scrollUntilVisible(shareBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(shareBtn);
+    await tester.pumpAndSettle();
+    expect(
+      shareStub.lastSharedMessage,
+      contains('https://uat.checkout.addispay.et/pay/uuid-hosted-1'),
+    );
+
+    isPaid = true;
+    final checkBtn = find.text('Refresh Status');
+    await tester.scrollUntilVisible(checkBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(checkBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Payment Successful'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('Cashier initiates direct push by bank account and sees instant Payment Successful',
+      (tester) async {
+    final storage = InMemorySessionStorage();
+    String? sentAccount;
+
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/auth/login')) {
+        return _jsonOk({
+          'accessToken': 'mock-access',
+          'refreshToken': 'mock-refresh',
+          'user': {
+            'id': 'usr-cashier',
+            'fullName': 'Tigist Cashier',
+            'phone': '+251911223344',
+            'role': 'CASHIER',
+            'merchantId': 'mer-1',
+            'assignedBranchIds': ['br-1'],
+            'preferredLanguage': 'en',
+          },
+        });
+      }
+      if (path.endsWith('/auth/me')) {
+        return _jsonOk({
+          'id': 'usr-cashier',
+          'fullName': 'Tigist Cashier',
+          'phone': '+251911223344',
+          'role': 'CASHIER',
+          'merchantId': 'mer-1',
+          'status': 'ACTIVE',
+          'preferredLanguage': 'en',
+          'branches': [
+            {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+          ],
+        });
+      }
+      if (path.endsWith('/branches')) {
+        return _jsonOk([
+          {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+        ]);
+      }
+      if (path.endsWith('/merchant/profile')) {
+        return _jsonOk({
+          'id': 'mer-1',
+          'businessName': 'Zema Coffee House',
+          'displayName': 'Zema Coffee House',
+          'primaryPhone': '+251911223344',
+          'status': 'ACTIVE',
+          'tippingEnabled': true,
+          'taxRateBps': 0,
+          'maxDiscountBps': 0,
+          'industry': {'code': 'RESTAURANT_CAFE', 'name': 'Restaurants & Cafes'},
+        });
+      }
+      if (path.endsWith('/wallets/tips')) {
+        return _jsonOk({
+          'walletType': 'CASHIER_TIP',
+          'currency': 'ETB',
+          'availableSantim': '0',
+          'totalCreditedSantim': '0',
+          'totalDebitedSantim': '0',
+        });
+      }
+      if (path.endsWith('/payment-providers')) {
+        return _jsonOk({
+          'gatewayConfigured': true,
+          'providers': [
+            {
+              'code': 'CASH',
+              'name': 'Cash',
+              'supportsQr': false,
+              'supportsUssdPush': false,
+              'defaultExpirySeconds': 0,
+              'operational': true,
+              'availabilityReason': 'Active',
+            },
+            {
+              'code': 'CBE_BIRR',
+              'name': 'CBE Birr',
+              'supportsQr': true,
+              'supportsUssdPush': true,
+              'defaultExpirySeconds': 90,
+              'operational': true,
+              'availabilityReason': 'Active via AddisPay Hosted Checkout v2',
+            },
+          ],
+        });
+      }
+      if (path.endsWith('/pricing/quote')) {
+        return _jsonOk({
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'baseAmountSantim': '10000',
+          'taxSantim': '0',
+          'platformFeeSantim': '150',
+          'providerFeeSantim': '0',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'appliedScope': 'GLOBAL',
+        });
+      }
+      if (path.endsWith('/orders') && request.method == 'POST') {
+        return _jsonOk({
+          'id': 'ord-push-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 3,
+          'referenceCode': 'EFY-PUSH1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '0',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10000',
+          'status': 'DRAFT',
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T07:00:00.000Z',
+          'items': const [],
+        }, status: 201);
+      }
+      if (path.endsWith('/orders/ord-push-1/confirm')) {
+        return _jsonOk({
+          'id': 'ord-push-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 3,
+          'referenceCode': 'EFY-PUSH1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'status': 'AWAITING_PAYMENT',
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T07:00:00.000Z',
+          'items': const [],
+        });
+      }
+      if (path.endsWith('/orders/ord-push-1/pay/digital')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentAccount = body['customerAccount'] as String?;
+        return _jsonOk({
+          'paymentAttemptId': 'att-push-1',
+          'orderId': 'ord-push-1',
+          'referenceCode': 'EFY-PUSH1',
+          'providerCode': 'CBE_BIRR',
+          'channel': 'USSD_PUSH',
+          'status': 'SUCCESSFUL',
+          'orderStatus': 'PAID',
+          'providerIntentRef': 'uuid-push-1',
+          'checkoutUrl': 'https://uat.checkout.addispay.et/pay/uuid-push-1',
+          'qrPayload': 'https://uat.checkout.addispay.et/pay/uuid-push-1',
+          'totalPayableSantim': '10150',
+          'idempotentReplay': false,
+        });
+      }
+      if (path.endsWith('/orders/ord-push-1') && request.method == 'GET') {
+        return _jsonOk({
+          'id': 'ord-push-1',
+          'merchantId': 'mer-1',
+          'branchId': 'br-1',
+          'cashierUserId': 'usr-cashier',
+          'orderNumber': 3,
+          'referenceCode': 'EFY-PUSH1',
+          'subtotalSantim': '10000',
+          'discountSantim': '0',
+          'taxSantim': '0',
+          'baseAmountSantim': '10000',
+          'feeAmountSantim': '150',
+          'tipAmountSantim': '0',
+          'totalPayableSantim': '10150',
+          'status': 'PAID',
+          'settledProviderCode': 'CBE_BIRR',
+          'isOneTimeSale': true,
+          'createdAt': '2026-12-18T07:00:00.000Z',
+          'items': const [],
+        });
+      }
+      if (path.endsWith('/orders') && request.method == 'GET') {
+        return _jsonOk({
+          'items': [],
+          'pagination': {'page': 1, 'limit': 50, 'total': 0, 'totalPages': 1},
+        });
+      }
+      if (path.endsWith('/catalog')) {
+        return _jsonOk({'categories': [], 'items': []});
+      }
+      return http.Response('{}', 404);
+    });
+
+    final controller = AppController(
+      storage: storage,
+      apiClient: ApiClient(
+        storage: storage,
+        httpClient: mockHttp,
+        baseUrl: AppConfig.apiBaseUrl,
+      ),
+      biometricService: StubBiometricAuthService(),
+      biometricStorage: InMemoryBiometricPreferenceStorage(),
+    );
+    await controller.login(identifier: '0911223344', secret: '123456');
+    controller.addOneTimeItem(
+      itemName: 'Coffee Beans',
+      unitPriceSantim: BigInt.from(10000),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppController>.value(
+        value: controller,
+        child: const MaterialApp(
+          home: CheckoutScreen(initialProviderCode: 'CBE_BIRR'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Customer Phone or Bank Account'),
+      '1000123456789',
+    );
+    final sendBtn = find.text('Send Digital Payment Request');
+    await tester.scrollUntilVisible(sendBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(sendBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(sendBtn);
+    await tester.pumpAndSettle();
+
+    expect(sentAccount, '1000123456789');
+    expect(find.text('Payment Successful'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets(
+      'CashierWalletScreen omits Settings/PIN/Logout and withdraws tips; CashierProfileScreen holds Profile/Settings/PIN/Logout',
+      (tester) async {
+    final storage = InMemorySessionStorage();
+    String availableTipSantim = '4500';
+    final withdrawals = <Map<String, dynamic>>[];
+
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/auth/login')) {
+        return _jsonOk({
+          'accessToken': 'mock-access-token',
+          'refreshToken': 'mock-refresh-token-123456',
+          'user': {
+            'id': 'usr-cashier',
+            'fullName': 'Tigist Cashier',
+            'phone': '+251911223344',
+            'role': 'CASHIER',
+            'merchantId': 'mer-1',
+            'assignedBranchIds': ['br-1'],
+            'preferredLanguage': 'en',
+          },
+        });
+      }
+      if (path.endsWith('/auth/me')) {
+        return _jsonOk({
+          'id': 'usr-cashier',
+          'fullName': 'Tigist Cashier',
+          'phone': '+251911223344',
+          'role': 'CASHIER',
+          'merchantId': 'mer-1',
+          'status': 'ACTIVE',
+          'preferredLanguage': 'en',
+          'branches': [
+            {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE'},
+          ],
+        });
+      }
+      if (path.endsWith('/branches')) {
+        return _jsonOk([
+          {'id': 'br-1', 'name': 'Main Branch', 'code': 'MAIN', 'status': 'ACTIVE', 'isDefault': true},
+        ]);
+      }
+      if (path.endsWith('/merchant/profile')) {
+        return _jsonOk({
+          'id': 'mer-1',
+          'businessName': 'Zema Coffee House',
+          'displayName': 'Zema Coffee House',
+          'primaryPhone': '+251911223344',
+          'status': 'ACTIVE',
+          'tippingEnabled': true,
+          'taxRateBps': 0,
+          'maxDiscountBps': 0,
+          'industry': {'code': 'RESTAURANT_CAFE', 'name': 'Restaurants & Cafés'},
+        });
+      }
+      if (path.endsWith('/payment-providers')) {
+        return _jsonOk({
+          'gatewayConfigured': true,
+          'providers': [],
+        });
+      }
+      if (path.endsWith('/wallets/tips')) {
+        return _jsonOk({
+          'walletType': 'CASHIER_TIP',
+          'currency': 'ETB',
+          'availableSantim': availableTipSantim,
+          'totalCreditedSantim': '4500',
+          'totalDebitedSantim': '0',
+        });
+      }
+      if (path.endsWith('/wallets/tips/withdrawals')) {
+        return _jsonOk(withdrawals);
+      }
+      if (path.endsWith('/wallets/tips/withdraw') && request.method == 'POST') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['destinationType'], 'TELEBIRR');
+        expect(body['amountSantim'], '4500');
+        availableTipSantim = '0';
+        final row = {
+          'id': 'wd-1',
+          'destinationType': 'TELEBIRR',
+          'destinationAccount': '251911223344',
+          'amountSantim': '4500',
+          'status': 'COMPLETED',
+          'providerPayoutRef': 'ADP-B2C-1',
+          'requestedAt': '2026-12-18T10:00:00.000Z',
+          'completedAt': '2026-12-18T10:00:02.000Z',
+        };
+        withdrawals.add(row);
+        return _jsonOk({
+          'withdrawal': row,
+          'walletAvailableSantim': '0',
+        });
+      }
+      if (path.endsWith('/orders')) {
+        return _jsonOk({
+          'items': [],
+          'pagination': {'page': 1, 'limit': 25, 'total': 0, 'totalPages': 1},
+        });
+      }
+      if (path.endsWith('/catalog')) {
+        return _jsonOk({'categories': [], 'items': []});
+      }
+      return http.Response('{}', 404);
+    });
+
+    final controller = AppController(
+      storage: storage,
+      apiClient: ApiClient(
+        storage: storage,
+        httpClient: mockHttp,
+        baseUrl: AppConfig.apiBaseUrl,
+      ),
+      biometricService: StubBiometricAuthService(),
+      biometricStorage: InMemoryBiometricPreferenceStorage(),
+    );
+    await controller.login(identifier: '0911223344', secret: '123456');
+
+    // 1. Verify CashierWalletScreen has Tip Wallet & Withdraw Tips, and NO Settings/Change My PIN/Logout
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppController>.value(
+        value: controller,
+        child: const MaterialApp(home: CashierWalletScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Wallet'), findsOneWidget);
+    expect(find.text('45.00 ETB'), findsOneWidget);
+    expect(find.text('Withdraw Tips'), findsOneWidget);
+    expect(find.textContaining('Settings'), findsNothing);
+    expect(find.text('Change My PIN'), findsNothing);
+    expect(find.text('Logout'), findsNothing);
+
+    await tester.tap(find.text('Withdraw Tips'));
+    await tester.pumpAndSettle();
+    expect(find.text('Withdraw via AddisPay'), findsOneWidget);
+    await tester.tap(find.text('Withdraw via AddisPay'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.00 ETB'), findsOneWidget);
+    expect(find.text('Recent Tip Withdrawals'), findsOneWidget);
+
+    // 2. Verify CashierProfileScreen holds Profile, Settings, Change My PIN, and Logout
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppController>.value(
+        value: controller,
+        child: const MaterialApp(home: CashierProfileScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cashier Profile'), findsOneWidget);
+    expect(find.text('Tigist Cashier'), findsOneWidget);
+    expect(find.textContaining('Settings'), findsOneWidget);
+    expect(find.text('Change My PIN'), findsOneWidget);
+    expect(find.text('Logout'), findsOneWidget);
   });
 }

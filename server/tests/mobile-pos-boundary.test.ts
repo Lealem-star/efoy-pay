@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedReferenceData } from "../prisma/seed.js";
 import { createApp } from "../src/app.js";
+import { env } from "../src/config/env.js";
 import { disconnectPrisma, getPrismaClient } from "../src/config/prisma.js";
 import {
   IndustryCode,
@@ -25,8 +26,14 @@ describe("Mobile POS Boundary Endpoints (Providers, Digital Fail-Closed & Mercha
   let ownerToken = "";
   let cashierToken = "";
   let awaitingOrderId = "";
+  let originalAddisPayApiKey: string | undefined;
+  let originalProcessAddisPayApiKey: string | undefined;
 
   beforeAll(async () => {
+    originalAddisPayApiKey = env.addisPayApiKey;
+    originalProcessAddisPayApiKey = process.env.ADDISPAY_API_KEY;
+    env.addisPayApiKey = undefined;
+    delete process.env.ADDISPAY_API_KEY;
     const existingPerm = await prisma.permission.findUnique({ where: { code: "order:read" } });
     if (!existingPerm) {
       await seedReferenceData(prisma);
@@ -134,8 +141,15 @@ describe("Mobile POS Boundary Endpoints (Providers, Digital Fail-Closed & Mercha
   }, 120000);
 
   afterAll(async () => {
+    env.addisPayApiKey = originalAddisPayApiKey;
+    if (originalProcessAddisPayApiKey !== undefined) {
+      process.env.ADDISPAY_API_KEY = originalProcessAddisPayApiKey;
+    } else {
+      delete process.env.ADDISPAY_API_KEY;
+    }
     if (merchantId) {
       await prisma.auditLog.deleteMany({ where: { merchantId } });
+      await prisma.paymentAttempt.deleteMany({ where: { merchantId } });
       await prisma.commissionSnapshot.deleteMany({ where: { merchantId } });
       await prisma.orderItem.deleteMany({ where: { order: { merchantId } } });
       await prisma.order.deleteMany({ where: { merchantId } });

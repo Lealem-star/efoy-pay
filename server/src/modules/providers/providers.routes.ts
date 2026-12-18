@@ -3,6 +3,7 @@ import { getPrismaClient } from "../../config/prisma.js";
 import { ProviderCode, RoleCode } from "../../generated/prisma/enums.js";
 import { authenticate, requirePermission, requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../utils/appError.js";
+import { isAddisPayConfigured } from "./addispay.adapter.js";
 
 export const providersRouter = Router();
 
@@ -38,7 +39,7 @@ providersRouter.get(
         },
       });
 
-      const addisPayConfigured = false;
+      const addisPayConfigured = isAddisPayConfigured();
 
       res.status(200).json({
         success: true,
@@ -50,7 +51,9 @@ providersRouter.get(
             availabilityReason:
               p.code === ProviderCode.CASH
                 ? "Active for in-person cash recording"
-                : "Pending AddisPay live API configuration",
+                : addisPayConfigured
+                  ? "Active via AddisPay Hosted Checkout v2"
+                  : "Pending AddisPay live API configuration",
           })),
         },
       });

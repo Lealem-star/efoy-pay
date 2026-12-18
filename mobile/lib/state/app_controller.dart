@@ -137,6 +137,7 @@ class AppController extends ChangeNotifier {
 
   bool _isBiometricPromptActive = false;
   bool get isBiometricPromptActive => _isBiometricPromptActive;
+  bool _biometricLoginInFlight = false;
   DateTime? _backgroundedAt;
 
   List<StaffMember> _staffMembers = const [];
@@ -281,20 +282,28 @@ class AppController extends ChangeNotifier {
   /// Authenticates from the Login screen via device-native biometrics using the
   /// stored refresh token (rotated server-side via POST /auth/refresh).
   Future<bool> loginWithBiometric() async {
-    if (!canLoginWithBiometric) return false;
+    if (_biometricLoginInFlight || !canLoginWithBiometric) return false;
+    _biometricLoginInFlight = true;
     final storedToken = _biometricSettings.savedRefreshToken!;
-    final ok = await _promptBiometric(
-      title: strings.t('biometric_login_btn'),
-      subtitle: strings.t('biometric_unlock_sub'),
-      negativeButtonText: strings.t('biometric_use_secret'),
-    );
-    if (!ok) return false;
-
     try {
+      final ok = await _promptBiometric(
+        title: strings.t('biometric_login_btn'),
+        subtitle: strings.t('biometric_unlock_sub'),
+        negativeButtonText: strings.t('biometric_use_secret'),
+      );
+      if (!ok) return false;
+
       final rotatedRefresh = await authRepo.refreshWithToken(
         storedToken,
         preferredBranchId: _biometricSettings.preferredBranchId,
       );
+      // Persist the rotated refresh token before loading profile/branches so
+      // a subsequent network failure never leaves a consumed token enrolled.
+      _biometricSettings = _biometricSettings.copyWith(
+        savedRefreshToken: rotatedRefresh,
+      );
+      await _biometricStorage.writeSettings(_biometricSettings);
+
       await _loadAuthenticatedSession();
       if (_user != null) {
         await _saveBiometricEnrollment(_user!, rotatedRefresh);
@@ -308,8 +317,15 @@ class AppController extends ChangeNotifier {
         await _biometricStorage.clearEnrollment();
         _biometricSettings = await _biometricStorage.readSettings();
         notifyListeners();
+        throw ApiException(
+          'Fingerprint session expired or was reset. Please sign in with your PIN or password to re-enable it.',
+          statusCode: err.statusCode,
+          code: err.code,
+        );
       }
       rethrow;
+    } finally {
+      _biometricLoginInFlight = false;
     }
   }
 
@@ -445,17 +461,16 @@ class AppController extends ChangeNotifier {
         loginRes.user.preferredLanguage == AppLanguage.en) {
       _language = loginRes.user.preferredLanguage;
     }
-    await _loadAuthenticatedSession();
     final shouldEnrollBiometric =
         (enableBiometric ?? _biometricSettings.preferredOnLogin) &&
             _biometricSupported;
     if (shouldEnrollBiometric) {
       await _saveBiometricEnrollment(
-        _user ?? loginRes.user,
+        loginRes.user,
         loginRes.refreshToken,
       );
     } else {
-      await _rememberLastIdentifier(identifier, _user ?? loginRes.user);
+      await _rememberLastIdentifier(identifier, loginRes.user);
       if (enableBiometric == false) {
         await _biometricStorage.writeSettings(
           BiometricSettingsRecord(
@@ -466,6 +481,10 @@ class AppController extends ChangeNotifier {
         );
         _biometricSettings = await _biometricStorage.readSettings();
       }
+    }
+    await _loadAuthenticatedSession();
+    if (shouldEnrollBiometric && _user != null) {
+      await _saveBiometricEnrollment(_user!, loginRes.refreshToken);
     }
     _authStatus = AuthStatus.authenticated;
     _isAppLocked = false;
