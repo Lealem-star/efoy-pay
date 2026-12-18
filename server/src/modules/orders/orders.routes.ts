@@ -129,6 +129,7 @@ const digitalPaySchema = z
     channel: z.enum(["QR", "USSD_PUSH"]),
     customerPhone: z.string().trim().min(6).max(32).optional(),
     customerAccount: z.string().trim().min(6).max(32).optional(),
+    tipAmountSantim: santimSchema.optional(),
   })
   .strict();
 
@@ -380,6 +381,7 @@ ordersRouter.post(
           channel: body.channel,
           customerPhone: body.customerPhone,
           customerAccount: body.customerAccount,
+          tipAmountSantim: body.tipAmountSantim,
         },
         req.ip ?? null
       );

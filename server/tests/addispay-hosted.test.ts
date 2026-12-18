@@ -593,4 +593,142 @@ describe("AddisPay Hosted Checkout End-to-End Integration (DB + Ledger)", () => 
     });
     expect(checkAcc.id).toBeTruthy();
   }, 240000);
+
+  it("switches unscanned QR attempt to USSD_PUSH prompt with updated provider + tip and settles separated proceeds & tip", async () => {
+    process.env.ADDISPAY_SECURITY_SIGNATURE = "sec-sign-test-123456";
+
+    const [merchantAccBefore, tipAccBefore] = await Promise.all([
+      prisma.ledgerAccount.findUniqueOrThrow({
+        where: { scopeKey: scopeKeys.merchantProceeds(merchantId) },
+      }),
+      prisma.ledgerAccount.findUniqueOrThrow({
+        where: { scopeKey: scopeKeys.cashierTips(merchantId, cashierId) },
+      }),
+    ]);
+    const [balMerchBefore, balTipBefore] = await Promise.all([
+      getAccountBalance(merchantAccBefore.id),
+      getAccountBalance(tipAccBefore.id),
+    ]);
+
+    const draft = await createDraftOrder(cashierAuth, {
+      branchId,
+      items: [{ oneTimeItem: { itemName: "Special Pizza", unitPriceSantim: 20000n }, quantity: 1 }],
+      tipAmountSantim: 0n,
+    });
+    const confirmed = await confirmOrder(cashierAuth, draft.id, {
+      providerCode: ProviderCode.TELEBIRR,
+    });
+    const initialFee = BigInt(confirmed.feeAmountSantim);
+    expect(BigInt(confirmed.tipAmountSantim)).toBe(0n);
+
+    let lastPushAmountSantim = 0n;
+    const switchGateway: PaymentGatewayAdapter = {
+      async initiateQr(input) {
+        return {
+          providerIntentRef: `qr-session-${runTag}`,
+          checkoutUrl: `https://uat.checkout.addispay.et/pay/qr-session-${runTag}`,
+          qrPayload: `https://uat.checkout.addispay.et/pay/qr-session-${runTag}`,
+          txRef: input.idempotencyKey,
+        };
+      },
+      async initiateUssdPush(input) {
+        lastPushAmountSantim = input.amountSantim;
+        return {
+          providerIntentRef: `push-session-${runTag}`,
+          checkoutUrl: `https://uat.checkout.addispay.et/pay/push-session-${runTag}`,
+          txRef: input.idempotencyKey,
+        };
+      },
+      async queryPaymentStatus() {
+        return { status: "PENDING" };
+      },
+    };
+
+    const qrRes = await initiateHostedDigitalPayment(
+      cashierAuth,
+      confirmed.id,
+      {
+        idempotencyKey: `qr-init-${runTag}`,
+        providerCode: ProviderCode.TELEBIRR,
+        channel: "QR",
+      },
+      "127.0.0.1",
+      switchGateway
+    );
+    expect(qrRes.status).toBe(PaymentAttemptStatus.AWAITING_CUSTOMER_AUTHORIZATION);
+
+    // Cashier switches to "Customer can't scan? Send payment prompt" with CBE Birr + 15.00 ETB tip
+    const pushRes = await initiateHostedDigitalPayment(
+      cashierAuth,
+      confirmed.id,
+      {
+        idempotencyKey: `push-switch-${runTag}`,
+        providerCode: ProviderCode.CBE_BIRR,
+        channel: "USSD_PUSH",
+        customerPhone: "0911223344",
+        tipAmountSantim: 1500n,
+      },
+      "127.0.0.1",
+      switchGateway
+    );
+
+    expect(pushRes.status).toBe(PaymentAttemptStatus.AWAITING_CUSTOMER_AUTHORIZATION);
+    expect(BigInt(pushRes.totalPayableSantim)).toBe(20000n + initialFee + 1500n);
+    expect(lastPushAmountSantim).toBe(20000n + initialFee + 1500n);
+
+    // Overlapping USSD_PUSH attempt while prompt is active must fail with 409
+    await expect(
+      initiateHostedDigitalPayment(
+        cashierAuth,
+        confirmed.id,
+        {
+          idempotencyKey: `push-dup-${runTag}`,
+          providerCode: ProviderCode.TELEBIRR,
+          channel: "USSD_PUSH",
+          customerPhone: "0911223344",
+        },
+        "127.0.0.1",
+        switchGateway
+      )
+    ).rejects.toMatchObject({
+      code: "DIGITAL_ATTEMPT_IN_PROGRESS",
+      statusCode: 409,
+    });
+
+    const supersededQr = await prisma.paymentAttempt.findUniqueOrThrow({
+      where: { id: qrRes.paymentAttemptId },
+    });
+    expect(supersededQr.status).toBe(PaymentAttemptStatus.CANCELLED);
+    expect(supersededQr.failureCode).toBe("SUPERSEDED_BY_PROMPT");
+
+    // Settle the CBE_BIRR prompt attempt via signed callback
+    const validSig = `sec-sign-test-123456push-session-${runTag}`;
+    const cbRes = await processAddisPayCallback(
+      {
+        session_uuid: `push-session-${runTag}`,
+        order_id: pushRes.paymentAttemptId,
+        addispay_transaction_id: `ADP-PUSH-${runTag}`,
+        payment_status: "success",
+        status_code: 200,
+        amount: santimToEtbNumber(BigInt(pushRes.totalPayableSantim)),
+        total_amount: santimToEtbNumber(BigInt(pushRes.totalPayableSantim)),
+        signature: validSig,
+      },
+      "success",
+      "127.0.0.1"
+    );
+    expect(cbRes.status).toBe(OrderStatus.PAID);
+
+    const [balMerchAfter, balTipAfter] = await Promise.all([
+      getAccountBalance(merchantAccBefore.id),
+      getAccountBalance(tipAccBefore.id),
+    ]);
+
+    expect(BigInt(balMerchAfter.balanceSantim) - BigInt(balMerchBefore.balanceSantim)).toBe(
+      20000n
+    );
+    expect(BigInt(balTipAfter.balanceSantim) - BigInt(balTipBefore.balanceSantim)).toBe(
+      1500n
+    );
+  }, 240000);
 });

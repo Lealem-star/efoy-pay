@@ -7,7 +7,8 @@ import '../../../core/utils/etb_formatter.dart';
 import '../../../data/models/pos_models.dart';
 import '../../../state/app_controller.dart';
 import '../../shared/efoy_widgets.dart';
-import 'checkout_screen.dart';
+import 'payment_pending_screen.dart';
+import 'payment_result_screen.dart';
 
 Future<void> showOneTimeSaleDialog(BuildContext context) async {
   final controller = context.read<AppController>();
@@ -112,6 +113,387 @@ Future<void> showOneTimeSaleDialog(BuildContext context) async {
   );
 }
 
+String _resolveDefaultDigitalProvider(AppController app) {
+  for (final p in app.providers) {
+    if (p.code != 'CASH' && p.operational) return p.code;
+  }
+  for (final p in app.providers) {
+    if (p.code != 'CASH') return p.code;
+  }
+  return 'TELEBIRR';
+}
+
+Future<void> showCurrentSaleSheet(BuildContext context) async {
+  final rootNav = Navigator.of(context);
+  bool submittingCash = false;
+  bool submittingDigital = false;
+  String? errorText;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: EfoyColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetCtx) {
+      return StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          return Consumer<AppController>(
+            builder: (_, app, _) {
+              final s = app.strings;
+              final items = app.cart;
+              final busy = submittingCash || submittingDigital;
+
+              Future<void> handleCash() async {
+                final branch = app.selectedBranch;
+                if (branch == null || items.isEmpty || busy) {
+                  setModalState(() =>
+                      errorText = 'Select a branch and at least one item.');
+                  return;
+                }
+                setModalState(() {
+                  submittingCash = true;
+                  errorText = null;
+                });
+                try {
+                  final draft = await app.posRepo.createOrder(
+                    branchId: branch.id,
+                    items: items,
+                  );
+                  final confirmed = await app.posRepo.confirmOrder(
+                    orderId: draft.id,
+                    providerCode: 'CASH',
+                  );
+                  final paidOrder = await app.posRepo.recordCashPayment(
+                    orderId: confirmed.id,
+                    amountTenderedSantim: confirmed.totalPayableSantim,
+                    idempotencyKey: app.generateIdempotencyKey('cash'),
+                  );
+                  app.clearCart();
+                  await app.refreshHomeData(silent: true);
+                  if (!sheetCtx.mounted) return;
+                  Navigator.of(sheetCtx).pop();
+                  rootNav.push(
+                    MaterialPageRoute(
+                      builder: (_) => PaymentResultScreen(
+                        order: paidOrder,
+                        outcome: PaymentOutcome.successful,
+                        providerCode: 'CASH',
+                      ),
+                    ),
+                  );
+                } catch (err) {
+                  if (modalCtx.mounted) {
+                    setModalState(() {
+                      submittingCash = false;
+                      errorText = AppController.formatError(err);
+                    });
+                  }
+                }
+              }
+
+              Future<void> handleQrPrompt() async {
+                final branch = app.selectedBranch;
+                if (branch == null || items.isEmpty || busy) {
+                  setModalState(() =>
+                      errorText = 'Select a branch and at least one item.');
+                  return;
+                }
+                setModalState(() {
+                  submittingDigital = true;
+                  errorText = null;
+                });
+                final providerCode = _resolveDefaultDigitalProvider(app);
+                try {
+                  final draft = await app.posRepo.createOrder(
+                    branchId: branch.id,
+                    items: items,
+                  );
+                  final confirmed = await app.posRepo.confirmOrder(
+                    orderId: draft.id,
+                    providerCode: providerCode,
+                  );
+                  app.clearCart();
+                  if (!sheetCtx.mounted) return;
+                  Navigator.of(sheetCtx).pop();
+                  rootNav.push(
+                    MaterialPageRoute(
+                      builder: (_) => PaymentPendingScreen(
+                        order: confirmed,
+                        providerCode: providerCode,
+                        channel: 'QR',
+                      ),
+                    ),
+                  );
+                } catch (err) {
+                  if (modalCtx.mounted) {
+                    setModalState(() {
+                      submittingDigital = false;
+                      errorText = AppController.formatError(err);
+                    });
+                  }
+                }
+              }
+
+              return SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    12,
+                    20,
+                    MediaQuery.viewInsetsOf(sheetCtx).bottom + 20,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: EfoyColors.border,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            s.t('current_sale'),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: EfoyColors.navy,
+                            ),
+                          ),
+                          if (items.isNotEmpty)
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () {
+                                      app.clearCart();
+                                      Navigator.of(sheetCtx).pop();
+                                    },
+                              child: Text(
+                                s.t('clear_all'),
+                                style: const TextStyle(
+                                  color: EfoyColors.danger,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Divider(),
+                      if (errorText != null) ...[
+                        EfoyErrorBanner(message: errorText!),
+                        const SizedBox(height: 10),
+                      ],
+                      if (items.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Text(
+                            'No items in sale.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: EfoyColors.textSecondary),
+                          ),
+                        )
+                      else
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 260),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 12),
+                            itemBuilder: (_, idx) {
+                              final item = items[idx];
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.itemName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                            color: EfoyColors.navy,
+                                          ),
+                                        ),
+                                        Text(
+                                          EtbFormatter.formatEtb(
+                                              item.unitPriceSantim),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: EfoyColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      border:
+                                          Border.all(color: EfoyColors.border),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(Icons.remove,
+                                              size: 16),
+                                          onPressed: busy
+                                              ? null
+                                              : () => app.updateCartQuantity(
+                                                  idx, -1),
+                                        ),
+                                        Text(
+                                          '${item.quantity}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(Icons.add,
+                                              size: 16,
+                                              color: EfoyColors.emerald),
+                                          onPressed: busy
+                                              ? null
+                                              : () => app.updateCartQuantity(
+                                                  idx, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    EtbFormatter.formatEtb(item.lineTotalSantim),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      color: EfoyColors.navy,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      const Divider(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: EfoyColors.navy,
+                            ),
+                          ),
+                          Text(
+                            EtbFormatter.formatEtb(app.cartSubtotalSantim),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: EfoyColors.emerald,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Customer pays digital fees on top of sale amount',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: EfoyColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: OutlinedButton.icon(
+                              onPressed: items.isEmpty || busy ? null : handleCash,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                                foregroundColor: EfoyColors.navy,
+                                side: const BorderSide(color: EfoyColors.border),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: submittingCash
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.payments_outlined,
+                                      size: 19),
+                              label: const Text(
+                                'Cash',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 3,
+                            child: ElevatedButton.icon(
+                              onPressed:
+                                  items.isEmpty || busy ? null : handleQrPrompt,
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                                backgroundColor: EfoyColors.emerald,
+                                foregroundColor: EfoyColors.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: submittingDigital
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: EfoyColors.surface,
+                                      ),
+                                    )
+                                  : const Icon(Icons.qr_code_2_rounded,
+                                      size: 20),
+                              label: const Text(
+                                'QR / Prompt',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}
+
 /// SCREEN 06 — Product Catalog & One-Time Sale
 class SalesCatalogScreen extends StatefulWidget {
   const SalesCatalogScreen({super.key});
@@ -160,219 +542,7 @@ class _SalesCatalogScreenState extends State<SalesCatalogScreen> {
     }
   }
 
-  void _openCartSheet() {
-    final s = context.read<AppController>().strings;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) {
-        return Consumer<AppController>(
-          builder: (_, app, _) {
-            final items = app.cart;
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: EfoyColors.border,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          s.t('current_sale'),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: EfoyColors.navy,
-                          ),
-                        ),
-                        if (items.isNotEmpty)
-                          TextButton(
-                            onPressed: () {
-                              app.clearCart();
-                              Navigator.of(sheetCtx).pop();
-                            },
-                            child: Text(
-                              s.t('clear_all'),
-                              style: const TextStyle(color: EfoyColors.danger),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const Divider(),
-                    if (items.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Text(
-                          'No items in sale.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: EfoyColors.textSecondary),
-                        ),
-                      )
-                    else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 280),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: items.length,
-                          separatorBuilder: (_, _) => const Divider(height: 12),
-                          itemBuilder: (_, idx) {
-                            final item = items[idx];
-                            return Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.itemName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      Text(
-                                        EtbFormatter.formatEtb(item.unitPriceSantim),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: EfoyColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: EfoyColors.border),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        icon: const Icon(Icons.remove, size: 16),
-                                        onPressed: () =>
-                                            app.updateCartQuantity(idx, -1),
-                                      ),
-                                      Text(
-                                        '${item.quantity}',
-                                        style: const TextStyle(fontWeight: FontWeight.w700),
-                                      ),
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        icon: const Icon(Icons.add,
-                                            size: 16, color: EfoyColors.emerald),
-                                        onPressed: () =>
-                                            app.updateCartQuantity(idx, 1),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  EtbFormatter.formatEtb(item.lineTotalSantim),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    const Divider(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          s.t('subtotal'),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          EtbFormatter.formatEtb(app.cartSubtotalSantim),
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: EfoyColors.emeraldDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: items.isEmpty
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => const CheckoutScreen(
-                                          initialProviderCode: 'CASH',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            icon: const Icon(Icons.payments_outlined),
-                            label: const Text('Cash'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: ElevatedButton.icon(
-                            onPressed: items.isEmpty
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => const CheckoutScreen(
-                                          initialProviderCode: 'TELEBIRR',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: EfoyColors.emerald,
-                            ),
-                            icon: const Icon(Icons.qr_code_2),
-                            label: const Text('QR / Payment Prompt'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+  Future<void> _openCartSheet() => showCurrentSaleSheet(context);
 
   @override
   Widget build(BuildContext context) {

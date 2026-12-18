@@ -15,6 +15,7 @@ import { AppError } from "../../utils/appError.js";
 import { writeAuditLog } from "../../utils/audit.js";
 import { maskPhone, normalizeEthiopianPhone } from "../../utils/phone.js";
 import { postConfirmedDigitalSaleJournal } from "../ledger/posting.primitives.js";
+import { calculateFullOrderPricing } from "../pricing/pricing.service.js";
 import {
   getAddisPayGatewayAdapter,
   isAddisPayConfigured,
@@ -135,6 +136,7 @@ export async function initiateHostedDigitalPayment(
     channel: "QR" | "USSD_PUSH";
     customerPhone?: string;
     customerAccount?: string;
+    tipAmountSantim?: bigint;
   },
   ipAddress: string | null = null,
   gatewayOverride?: PaymentGatewayAdapter
@@ -298,6 +300,21 @@ export async function initiateHostedDigitalPayment(
       });
       if (activeAttempt) {
         if (
+          activeAttempt.channel === PaymentChannel.QR &&
+          channelEnum === PaymentChannel.USSD_PUSH
+        ) {
+          await tx.paymentAttempt.update({
+            where: { id: activeAttempt.id },
+            data: {
+              status: PaymentAttemptStatus.CANCELLED,
+              failureCode: "SUPERSEDED_BY_PROMPT",
+              failureReason: "Customer switched from QR to direct payment prompt",
+            },
+          });
+        } else if (
+          activeAttempt.channel === PaymentChannel.QR &&
+          channelEnum === PaymentChannel.QR &&
+          input.tipAmountSantim === undefined &&
           activeAttempt.qrPayload &&
           activeAttempt.providerIntentRef &&
           (!activeAttempt.expiresAt || activeAttempt.expiresAt > new Date())
@@ -308,12 +325,71 @@ export async function initiateHostedDigitalPayment(
             provider,
             attempt: null,
           };
+        } else {
+          throw new AppError(
+            `Digital payment attempt ${activeAttempt.id} is still ${activeAttempt.status}. Sync status or cancel before retrying.`,
+            409,
+            "DIGITAL_ATTEMPT_IN_PROGRESS"
+          );
         }
-        throw new AppError(
-          `Digital payment attempt ${activeAttempt.id} is still ${activeAttempt.status}. Sync status or cancel before retrying.`,
-          409,
-          "DIGITAL_ATTEMPT_IN_PROGRESS"
+      }
+
+      let effectiveOrder = order;
+      if (channelEnum === PaymentChannel.USSD_PUSH || input.tipAmountSantim !== undefined) {
+        const nextTipSantim = input.tipAmountSantim ?? order.tipAmountSantim;
+        const pricing = await calculateFullOrderPricing(
+          {
+            merchantId: order.merchantId,
+            branchId: order.branchId,
+            providerCode: input.providerCode,
+            subtotalSantim: order.subtotalSantim,
+            discountSantim: order.discountSantim,
+            tipAmountSantim: nextTipSantim,
+          },
+          tx
         );
+
+        await tx.commissionSnapshot.upsert({
+          where: { orderId: order.id },
+          create: {
+            orderId: order.id,
+            merchantId: order.merchantId,
+            branchId: order.branchId,
+            commissionRuleId: pricing.commissionRuleId,
+            appliedScope: pricing.appliedScope,
+            feeType: pricing.feeType,
+            baseAmountSantim: pricing.baseAmountSantim,
+            platformFeeSantim: pricing.platformFeeSantim,
+            providerFeeSantim: pricing.providerFeeSantim,
+            totalFeeSantim: pricing.feeAmountSantim,
+            chargedTo: "CUSTOMER",
+            ruleSummaryJson: pricing.ruleSummaryJson,
+          },
+          update: {
+            commissionRuleId: pricing.commissionRuleId,
+            appliedScope: pricing.appliedScope,
+            feeType: pricing.feeType,
+            baseAmountSantim: pricing.baseAmountSantim,
+            platformFeeSantim: pricing.platformFeeSantim,
+            providerFeeSantim: pricing.providerFeeSantim,
+            totalFeeSantim: pricing.feeAmountSantim,
+            chargedTo: "CUSTOMER",
+            ruleSummaryJson: pricing.ruleSummaryJson,
+          },
+        });
+
+        effectiveOrder = await tx.order.update({
+          where: { id: order.id },
+          data: {
+            feeAmountSantim: pricing.feeAmountSantim,
+            tipAmountSantim: pricing.tipAmountSantim,
+            totalPayableSantim: pricing.totalPayableSantim,
+          },
+          include: {
+            items: true,
+            merchant: { select: { displayName: true, primaryEmail: true } },
+          },
+        });
       }
 
       const expirySec = Math.max(provider.defaultExpirySeconds, env.addisPaySessionExpiredSeconds);
@@ -321,15 +397,15 @@ export async function initiateHostedDigitalPayment(
 
       const attempt = await tx.paymentAttempt.create({
         data: {
-          orderId: order.id,
-          merchantId: order.merchantId,
-          branchId: order.branchId,
+          orderId: effectiveOrder.id,
+          merchantId: effectiveOrder.merchantId,
+          branchId: effectiveOrder.branchId,
           providerId: provider.id,
           channel: channelEnum,
           idempotencyKey,
           customerPhoneMasked,
           customerPhoneHash,
-          amountRequestedSantim: order.totalPayableSantim,
+          amountRequestedSantim: effectiveOrder.totalPayableSantim,
           status: PaymentAttemptStatus.PENDING,
           expiresAt,
         },
@@ -337,7 +413,7 @@ export async function initiateHostedDigitalPayment(
 
       return {
         replay: null,
-        order,
+        order: effectiveOrder,
         provider,
         attempt,
       };

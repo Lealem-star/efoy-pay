@@ -104,6 +104,7 @@ class PosRepository {
     required String idempotencyKey,
     String? customerPhone,
     String? customerAccount,
+    BigInt? tipAmountSantim,
   }) async {
     final data = await _api.postData(
       '/orders/$orderId/pay/digital',
@@ -115,6 +116,8 @@ class PosRepository {
           'customerPhone': customerPhone.trim(),
         if (customerAccount != null && customerAccount.trim().isNotEmpty)
           'customerAccount': customerAccount.trim(),
+        if (tipAmountSantim != null)
+          'tipAmountSantim': tipAmountSantim.toString(),
       },
     ) as Map<String, dynamic>;
     return data;

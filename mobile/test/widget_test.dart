@@ -45,7 +45,12 @@ AppController _buildMockController({
   BiometricAuthService? biometricService,
   BiometricPreferenceStorage? biometricStorage,
   DeviceShareService? shareService,
+  bool operationalGateway = false,
 }) {
+  String lastDigitalProvider = 'TELEBIRR';
+  String lastTipSantim = '0';
+  String lastTotalSantim = '5075';
+  String lastOrderStatus = 'AWAITING_PAYMENT';
   final storage = InMemorySessionStorage();
   final mockHttp = MockClient((request) async {
     final path = request.url.path;
@@ -133,7 +138,7 @@ AppController _buildMockController({
     }
     if (path.endsWith('/payment-providers')) {
       return _jsonOk({
-        'gatewayConfigured': false,
+        'gatewayConfigured': operationalGateway,
         'providers': [
           {
             'code': 'CASH',
@@ -150,9 +155,31 @@ AppController _buildMockController({
             'supportsQr': true,
             'supportsUssdPush': true,
             'defaultExpirySeconds': 90,
-            'operational': false,
-            'availabilityReason': 'Pending AddisPay configuration',
+            'operational': operationalGateway,
+            'availabilityReason': operationalGateway
+                ? 'Active'
+                : 'Pending AddisPay configuration',
           },
+          if (operationalGateway) ...[
+            {
+              'code': 'CBE_BIRR',
+              'name': 'CBE Birr',
+              'supportsQr': true,
+              'supportsUssdPush': true,
+              'defaultExpirySeconds': 90,
+              'operational': true,
+              'availabilityReason': 'Active',
+            },
+            {
+              'code': 'MPESA',
+              'name': 'M-Pesa',
+              'supportsQr': true,
+              'supportsUssdPush': true,
+              'defaultExpirySeconds': 90,
+              'operational': true,
+              'availabilityReason': 'Active',
+            },
+          ],
         ],
       });
     }
@@ -254,11 +281,101 @@ AppController _buildMockController({
       });
     }
     if (path.endsWith('/orders/ord-1/pay/digital')) {
-      return _jsonErr(
-        'PROVIDER_NOT_CONFIGURED',
-        'AddisPay USSD push integration is not configured yet',
-        501,
-      );
+      if (!operationalGateway) {
+        return _jsonErr(
+          'PROVIDER_NOT_CONFIGURED',
+          'AddisPay USSD push integration is not configured yet',
+          501,
+        );
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      lastDigitalProvider = (body['providerCode'] as String?) ?? 'TELEBIRR';
+      lastTipSantim = body['tipAmountSantim']?.toString() ?? '0';
+      final tipVal = int.tryParse(lastTipSantim) ?? 0;
+      lastTotalSantim = (5075 + tipVal).toString();
+      final channel = (body['channel'] as String?) ?? 'QR';
+      return _jsonOk({
+        'paymentAttemptId': 'att-1',
+        'providerCode': lastDigitalProvider,
+        'channel': channel,
+        'status': 'AWAITING_CUSTOMER_AUTHORIZATION',
+        'orderStatus': 'AWAITING_PAYMENT',
+        'providerIntentRef': channel == 'QR' ? 'qr-uuid-1' : 'push-uuid-1',
+        'checkoutUrl': channel == 'QR'
+            ? 'https://uat.checkout.addispay.et/pay/qr-uuid-1'
+            : null,
+        'feeAmountSantim': '75',
+        'tipAmountSantim': lastTipSantim,
+        'totalPayableSantim': lastTotalSantim,
+        'expiresAt': DateTime.now()
+            .toUtc()
+            .add(const Duration(minutes: 10))
+            .toIso8601String(),
+      });
+    }
+    if (path.endsWith('/orders/ord-1/pay/digital/sync') &&
+        request.method == 'POST') {
+      lastOrderStatus = 'PAID';
+      return _jsonOk({
+        'id': 'ord-1',
+        'merchantId': 'mer-1',
+        'branchId': 'br-1',
+        'cashierUserId': 'usr-cashier',
+        'orderNumber': 1,
+        'referenceCode': 'EFY-TEST0001',
+        'subtotalSantim': '5000',
+        'discountSantim': '0',
+        'taxSantim': '0',
+        'baseAmountSantim': '5000',
+        'feeAmountSantim': '75',
+        'tipAmountSantim': lastTipSantim,
+        'totalPayableSantim': lastTotalSantim,
+        'status': 'PAID',
+        'settledProviderCode': lastDigitalProvider,
+        'isOneTimeSale': true,
+        'createdAt': '2026-12-12T12:00:00.000Z',
+        'paidAt': DateTime.now().toUtc().toIso8601String(),
+        'items': [
+          {
+            'id': 'item-1',
+            'itemName': 'Macchiato',
+            'unitPriceSantim': '5000',
+            'quantity': 1,
+            'lineTotalSantim': '5000',
+          }
+        ],
+      });
+    }
+    if (path.endsWith('/orders/ord-1') && request.method == 'GET') {
+      return _jsonOk({
+        'id': 'ord-1',
+        'merchantId': 'mer-1',
+        'branchId': 'br-1',
+        'cashierUserId': 'usr-cashier',
+        'orderNumber': 1,
+        'referenceCode': 'EFY-TEST0001',
+        'subtotalSantim': '5000',
+        'discountSantim': '0',
+        'taxSantim': '0',
+        'baseAmountSantim': '5000',
+        'feeAmountSantim': '75',
+        'tipAmountSantim': lastTipSantim,
+        'totalPayableSantim': lastTotalSantim,
+        'status': lastOrderStatus,
+        'settledProviderCode':
+            lastOrderStatus == 'PAID' ? lastDigitalProvider : null,
+        'isOneTimeSale': true,
+        'createdAt': '2026-12-12T12:00:00.000Z',
+        'items': [
+          {
+            'id': 'item-1',
+            'itemName': 'Macchiato',
+            'unitPriceSantim': '5000',
+            'quantity': 1,
+            'lineTotalSantim': '5000',
+          }
+        ],
+      });
     }
     if (path.endsWith('/orders') && request.method == 'GET') {
       return _jsonOk({
@@ -455,12 +572,81 @@ void main() {
     expect(find.text('View Sale'), findsOneWidget);
     expect(find.text('50.00 ETB'), findsOneWidget);
 
-    // Proceed to Cash Checkout
+    // Open Current Sale bottom sheet -> tap Cash
     await tester.tap(find.text('View Sale'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CheckoutScreen), findsOneWidget);
-    await tester.tap(find.text('Record Cash Payment'));
+    expect(find.text('Current Sale'), findsOneWidget);
+    await tester.tap(find.text('Cash'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Payment Successful'), findsAtLeastNWidgets(1));
+    expect(find.text('EFY-TEST0001'), findsOneWidget);
+  });
+
+  testWidgets(
+      'View Sale -> QR / Prompt -> Send payment prompt with tip -> Payment Successful',
+      (tester) async {
+    final controller =
+        _buildMockController(role: 'CASHIER', operationalGateway: true);
+    await controller.initialize();
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    await controller.login(identifier: '0911223344', secret: '123456');
+    await tester.pumpAndSettle();
+
+    // Add One-Time Sale item
+    await tester.tap(find.text('One-Time Sale'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Item Name'), 'Macchiato');
+    await tester.enterText(find.widgetWithText(TextField, 'Sale Amount (ETB)'), '50.00');
+    await tester.tap(find.text('Add to Sale'));
+    await tester.pumpAndSettle();
+
+    // Open Current Sale bottom sheet -> tap QR / Prompt
+    await tester.tap(find.text('View Sale'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current Sale'), findsOneWidget);
+    await tester.tap(find.text('QR / Prompt'));
+    await tester.pumpAndSettle();
+
+    // QR Screen is rendered with Sale Summary and bottom Send payment prompt bar
+    expect(find.text('Show this QR code to your customer to pay'), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text("Customer can't scan? Send payment prompt"), findsOneWidget);
+
+    // Open Send payment prompt bottom sheet
+    await tester.tap(find.text("Customer can't scan? Send payment prompt"));
+    await tester.pumpAndSettle();
+
+    // Select CBE Birr, enter customer phone + 10.00 ETB tip, tap Send prompt
+    await tester.tap(find.text('CBE Birr'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Customer phone (09... / bank account)'),
+      '0911223344',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tip Amount (ETB)'),
+      '10.00',
+    );
+    await tester.tap(find.text('Send prompt'));
+    await tester.pumpAndSettle();
+
+    // Now waiting on USSD_PUSH confirmation with updated 60.75 ETB total
+    expect(find.text('Waiting for customer PIN confirmation on CBE_BIRR'),
+        findsOneWidget);
+    expect(find.text('60.75 ETB'), findsAtLeastNWidgets(1));
+
+    // Refresh Status resolves PAID -> Payment Successful
+    final refreshBtn = find.text('Refresh Status');
+    await tester.ensureVisible(refreshBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(refreshBtn);
     await tester.pumpAndSettle();
 
     expect(find.text('Payment Successful'), findsAtLeastNWidgets(1));
@@ -1272,10 +1458,12 @@ void main() {
 
     // Pending screen shows scannable QR code and checkout link controls
     expect(find.byType(QrImageView), findsOneWidget);
-    expect(find.text('Scan QR to Pay via AddisPay'), findsOneWidget);
+    expect(find.text('Show this QR code to your customer to pay'), findsOneWidget);
 
-    final openBtn = find.text('Open Page');
+    final openBtn = find.text('Open');
     await tester.scrollUntilVisible(openBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(openBtn);
+    await tester.pumpAndSettle();
     await tester.tap(openBtn);
     await tester.pumpAndSettle();
     expect(
@@ -1283,8 +1471,10 @@ void main() {
       'https://uat.checkout.addispay.et/pay/uuid-hosted-1',
     );
 
-    final shareBtn = find.text('Share Link');
+    final shareBtn = find.text('Share');
     await tester.scrollUntilVisible(shareBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(shareBtn);
+    await tester.pumpAndSettle();
     await tester.tap(shareBtn);
     await tester.pumpAndSettle();
     expect(
@@ -1295,6 +1485,8 @@ void main() {
     isPaid = true;
     final checkBtn = find.text('Refresh Status');
     await tester.scrollUntilVisible(checkBtn, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(checkBtn);
+    await tester.pumpAndSettle();
     await tester.tap(checkBtn);
     await tester.pumpAndSettle();
 

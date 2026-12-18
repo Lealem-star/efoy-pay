@@ -12,7 +12,6 @@ import '../../profile/presentation/cashier_wallet_screen.dart';
 import '../../profile/presentation/mobile_settings_screen.dart';
 import '../../shared/efoy_widgets.dart';
 import '../../shared/sales_analytics_view.dart';
-import 'checkout_screen.dart';
 import 'payment_pending_screen.dart';
 import 'receipt_screen.dart';
 import 'sales_catalog_screen.dart';
@@ -428,13 +427,7 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: InkWell(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const CheckoutScreen(),
-                            ),
-                          );
-                        },
+                        onTap: () => showCurrentSaleSheet(context),
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           height: 52,
