@@ -7,7 +7,7 @@ const app = createApp();
 
 const server = app.listen(env.port, () => {
   console.info(
-    `Efoy Pay API listening on http://localhost:${env.port}${env.apiPrefix} (${env.nodeEnv})`
+    `Efoy Pay API listening on http://localhost:${env.port}/api/v1 (${env.nodeEnv})`
   );
 });
 

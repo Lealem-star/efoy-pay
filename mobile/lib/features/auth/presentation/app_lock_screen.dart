@@ -366,7 +366,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => OtpVerificationScreen(
-                                      initialPhone: user?.phone ?? '',
+                                      initialEmail: user?.email ?? '',
                                     ),
                                   ),
                                 );

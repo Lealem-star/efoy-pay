@@ -154,7 +154,7 @@ class _OwnerRegisterScreenState extends State<OwnerRegisterScreen> {
                         ),
                         const SizedBox(height: 10),
                         const Text(
-                          'Your merchant account is now PENDING_REVIEW for Super Admin verification. You can sign in to view your status and configure your business once approved.',
+                          'Your business registration has been submitted for admin review. Sign in anytime to check your approval status.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: EfoyColors.textSecondary, height: 1.4),
                         ),
@@ -284,7 +284,7 @@ class _OwnerRegisterScreenState extends State<OwnerRegisterScreen> {
                           ),
                           const SizedBox(height: 22),
                           EfoyPrimaryButton(
-                            label: s.t('send_login_code'),
+                            label: s.t('submit_registration'),
                             loading: _submitting,
                             backgroundColor: EfoyColors.navy,
                             onPressed: _submit,

@@ -1,5 +1,6 @@
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
 import type { PublicModalKind } from "./PublicModals";
 
 interface FooterProps {
@@ -28,6 +29,14 @@ export function Footer({ onOpenModal }: FooterProps) {
             <p className="mt-4 max-w-xs text-xs font-semibold uppercase tracking-wider text-[#F2A900]">
               {t.footer.tagline}
             </p>
+            <div className="mt-5">
+              <AppStoreBadges
+                appearance="light"
+                size="sm"
+                showDirectDownload={false}
+                onUnavailableClick={() => onOpenModal("becomeMerchant")}
+              />
+            </div>
           </div>
 
           {/* 4 link columns */}

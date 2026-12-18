@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { env } from "../../config/env.js";
@@ -14,6 +14,7 @@ import {
   logoutSession,
   refreshUserSession,
   requestPinResetOtp,
+  requestRecoveryCodeByEmail,
 } from "./auth.service.js";
 
 export const authRouter = Router();
@@ -46,17 +47,29 @@ const refreshSchema = z
 
 const forgotPinSchema = z
   .object({
-    phone: z.string().min(9).max(20),
+    email: z.string().trim().email().max(150).optional(),
+    phone: z.string().min(9).max(20).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => Boolean(v.email || v.phone), {
+    message: "Email or phone is required",
+  });
 
 const resetPinSchema = z
   .object({
-    phone: z.string().min(9).max(20),
-    otpCode: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
-    newPin: z.string().regex(/^\d{4,10}$/, "PIN must be 4 to 10 digits"),
+    email: z.string().trim().email().max(150).optional(),
+    phone: z.string().min(9).max(20).optional(),
+    otpCode: z.string().regex(/^\d{6}$/, "Verification code must be 6 digits"),
+    newPin: z.string().regex(/^\d{4,10}$/, "PIN must be 4 to 10 digits").optional(),
+    newPassword: z.string().min(10).max(128).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => Boolean(v.email || v.phone), {
+    message: "Email or phone is required",
+  })
+  .refine((v) => Boolean(v.newPin || v.newPassword), {
+    message: "Provide newPin or newPassword",
+  });
 
 const changePinSchema = z
   .object({
@@ -103,10 +116,14 @@ authRouter.post("/logout", authenticate, async (req, res, next) => {
   }
 });
 
-authRouter.post("/pin/forgot", authLimiter, async (req, res, next) => {
+async function handleRecoveryRequest(req: Request, res: Response, next: NextFunction) {
   try {
     const body = parseSchema(forgotPinSchema, req.body);
-    await requestPinResetOtp(body.phone);
+    if (body.email) {
+      await requestRecoveryCodeByEmail(body.email);
+    } else if (body.phone) {
+      await requestPinResetOtp(body.phone);
+    }
     res.status(200).json({
       success: true,
       data: { sent: true, expiresInSeconds: 300 },
@@ -114,9 +131,9 @@ authRouter.post("/pin/forgot", authLimiter, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+}
 
-authRouter.post("/pin/reset", authLimiter, async (req, res, next) => {
+async function handleRecoveryConfirm(req: Request, res: Response, next: NextFunction) {
   try {
     const body = parseSchema(resetPinSchema, req.body);
     await confirmPinResetWithOtp(body);
@@ -124,7 +141,12 @@ authRouter.post("/pin/reset", authLimiter, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+}
+
+authRouter.post("/pin/forgot", authLimiter, handleRecoveryRequest);
+authRouter.post("/pin/reset", authLimiter, handleRecoveryConfirm);
+authRouter.post("/recovery/request", authLimiter, handleRecoveryRequest);
+authRouter.post("/recovery/confirm", authLimiter, handleRecoveryConfirm);
 
 authRouter.post(
   "/pin/change",

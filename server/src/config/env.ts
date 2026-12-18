@@ -7,7 +7,6 @@ export type AddisPayEnvironment = "uat" | "production";
 export interface EnvConfig {
   nodeEnv: NodeEnv;
   port: number;
-  apiPrefix: string;
   corsOrigins: string[];
   databaseUrl: string | undefined;
   dbSslCaPath: string | undefined;
@@ -23,6 +22,12 @@ export interface EnvConfig {
   addisPayPublicBaseUrl: string | undefined;
   addisPayRedirectUrl: string | undefined;
   addisPaySessionExpiredSeconds: number;
+  smtpHost: string | undefined;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string | undefined;
+  smtpPass: string | undefined;
+  smtpFrom: string | undefined;
 }
 
 function parseNodeEnv(raw: string | undefined): NodeEnv {
@@ -85,7 +90,6 @@ export const env: EnvConfig = (() => {
   return {
     nodeEnv: parseNodeEnv(process.env.NODE_ENV),
     port: parsePort(process.env.PORT),
-    apiPrefix: normalizeOptionalString(process.env.API_PREFIX) ?? "/api/v1",
     corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
     databaseUrl: normalizeOptionalString(process.env.DATABASE_URL),
     dbSslCaPath: normalizeOptionalString(process.env.DB_SSL_CA_PATH),
@@ -115,6 +119,12 @@ export const env: EnvConfig = (() => {
       900,
       "ADDISPAY_SESSION_EXPIRED_SECONDS"
     ),
+    smtpHost: normalizeOptionalString(process.env.SMTP_HOST),
+    smtpPort: parsePositiveInt(process.env.SMTP_PORT, 587, "SMTP_PORT"),
+    smtpSecure: process.env.SMTP_SECURE?.trim().toLowerCase() === "true",
+    smtpUser: normalizeOptionalString(process.env.SMTP_USER),
+    smtpPass: normalizeOptionalString(process.env.SMTP_PASS),
+    smtpFrom: normalizeOptionalString(process.env.SMTP_FROM),
   };
 })();
 
@@ -156,7 +166,17 @@ export function requireAuthSecrets(
   };
 }
 
-export function validateProductionConfig(config: EnvConfig = env): void {
+export function validateProductionConfig(
+  config: Pick<
+    EnvConfig,
+    | "nodeEnv"
+    | "databaseUrl"
+    | "corsOrigins"
+    | "jwtAccessSecret"
+    | "jwtRefreshSecret"
+    | "otpPepper"
+  > = env
+): void {
   if (config.nodeEnv !== "production") {
     return;
   }

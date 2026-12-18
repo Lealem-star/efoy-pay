@@ -181,7 +181,7 @@ export class AddisPayHostedAdapter
       Math.max(input.expiresInSeconds || 0, this.sessionExpiredSeconds, 300)
     );
 
-    const apiPrefix = env.apiPrefix.startsWith("/") ? env.apiPrefix : `/${env.apiPrefix}`;
+    const apiPrefix = "/api/v1";
     const successCallbackUrl = this.publicBaseUrl
       ? `${this.publicBaseUrl}${apiPrefix}/webhooks/addispay/success`
       : "";

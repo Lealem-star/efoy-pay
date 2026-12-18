@@ -77,27 +77,30 @@ class AuthRepository {
     }
   }
 
-  Future<int> requestPinResetOtp(String phone) async {
+  Future<int> requestEmailRecoveryCode(String email) async {
     final data = await _api.postData(
-      '/auth/pin/forgot',
+      '/auth/recovery/request',
       auth: false,
-      body: {'phone': phone.trim()},
+      body: {'email': email.trim().toLowerCase()},
     ) as Map<String, dynamic>;
     return (data['expiresInSeconds'] as int?) ?? 300;
   }
 
-  Future<void> resetPinWithOtp({
-    required String phone,
+  Future<void> resetWithEmailCode({
+    required String email,
     required String otpCode,
-    required String newPin,
+    String? newPin,
+    String? newPassword,
   }) async {
     await _api.postData(
-      '/auth/pin/reset',
+      '/auth/recovery/confirm',
       auth: false,
       body: {
-        'phone': phone.trim(),
+        'email': email.trim().toLowerCase(),
         'otpCode': otpCode.trim(),
-        'newPin': newPin.trim(),
+        if (newPin != null && newPin.trim().isNotEmpty) 'newPin': newPin.trim(),
+        if (newPassword != null && newPassword.isNotEmpty)
+          'newPassword': newPassword,
       },
     );
   }

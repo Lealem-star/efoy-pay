@@ -16,8 +16,13 @@ import {
   verifySecret,
 } from "../../utils/crypto.js";
 import { signAccessToken } from "../../utils/jwt.js";
+import {
+  type EmailRecoverySender,
+  isEmailConfigured,
+  sendRecoveryCodeEmail,
+} from "../../utils/mailer.js";
 import { maskPhone, normalizeEthiopianPhone } from "../../utils/phone.js";
-import { assertValidPinFormat } from "../../utils/validate.js";
+import { assertStrongPassword, assertValidPinFormat } from "../../utils/validate.js";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
@@ -422,18 +427,141 @@ export async function requestPinResetOtp(rawPhone: string): Promise<void> {
   });
 }
 
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "***";
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+export async function requestRecoveryCodeByEmail(
+  rawEmail: string,
+  emailSender?: EmailRecoverySender
+): Promise<void> {
+  if (!emailSender && !isEmailConfigured()) {
+    throw new AppError(
+      "Email recovery is not configured yet (SMTP_HOST, SMTP_USER, SMTP_PASS required).",
+      501,
+      "EMAIL_NOT_CONFIGURED"
+    );
+  }
+
+  const prisma = requirePrisma();
+  const { otpPepper } = requireAuthSecrets();
+  const email = rawEmail.trim().toLowerCase();
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      fullName: true,
+      merchantId: true,
+      role: true,
+      status: true,
+      merchant: { select: { status: true } },
+    },
+  });
+
+  // Email self-recovery is strictly for Business Owners (Cashiers recover via Owner PIN regeneration)
+  if (!user || user.role !== RoleCode.OWNER || user.status === UserStatus.INACTIVE) {
+    return;
+  }
+
+  if (
+    user.merchant &&
+    (user.merchant.status === MerchantStatus.SUSPENDED ||
+      user.merchant.status === MerchantStatus.REJECTED)
+  ) {
+    return;
+  }
+
+  const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
+  const recentCount = await prisma.otpChallenge.count({
+    where: {
+      userId: user.id,
+      purpose: "RESET_PIN",
+      createdAt: { gte: fifteenMinutesAgo },
+    },
+  });
+  if (recentCount >= MAX_OTP_REQUESTS_PER_15M) {
+    throw new AppError(
+      "Too many recovery email requests for this account. Try again later.",
+      429,
+      "RATE_LIMITED"
+    );
+  }
+
+  const otp = generateNumericOtp(6);
+  const codeHash = hashToken(otp, otpPepper);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.otpChallenge.updateMany({
+      where: { userId: user.id, purpose: "RESET_PIN", consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+
+    await tx.otpChallenge.create({
+      data: {
+        userId: user.id,
+        purpose: "RESET_PIN",
+        codeHash,
+        expiresAt,
+      },
+    });
+  });
+
+  const sender = emailSender ?? sendRecoveryCodeEmail;
+  await sender({
+    to: email,
+    fullName: user.fullName,
+    code: otp,
+    expiresInMinutes: OTP_TTL_MINUTES,
+  });
+
+  await writeAuditLog(prisma, {
+    merchantId: user.merchantId,
+    actorUserId: user.id,
+    actorRole: user.role,
+    action: "USER_RECOVERY_EMAIL_SENT",
+    entityType: "User",
+    entityId: user.id,
+    metadata: { emailMasked: maskEmail(email) },
+  });
+}
+
 export async function confirmPinResetWithOtp(input: {
-  phone: string;
+  phone?: string;
+  email?: string;
   otpCode: string;
-  newPin: string;
+  newPin?: string;
+  newPassword?: string;
 }): Promise<void> {
   const prisma = requirePrisma();
   const { otpPepper } = requireAuthSecrets();
-  const phone = normalizeEthiopianPhone(input.phone);
-  assertValidPinFormat(input.newPin);
+
+  if (!input.newPin && !input.newPassword) {
+    throw new AppError(
+      "Provide a new PIN or a new password to complete recovery",
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+  if (input.newPin) {
+    assertValidPinFormat(input.newPin);
+  }
+  if (input.newPassword) {
+    assertStrongPassword(input.newPassword);
+  }
+
+  const normalizedEmail = input.email?.trim().toLowerCase();
+  const normalizedPhone = input.phone ? normalizeEthiopianPhone(input.phone) : undefined;
+  if (!normalizedEmail && !normalizedPhone) {
+    throw new AppError("Email or phone number is required", 400, "VALIDATION_ERROR");
+  }
 
   const user = await prisma.user.findUnique({
-    where: { phone },
+    where: normalizedEmail ? { email: normalizedEmail } : { phone: normalizedPhone! },
     select: {
       id: true,
       merchantId: true,
@@ -444,7 +572,14 @@ export async function confirmPinResetWithOtp(input: {
   });
 
   if (!user || user.role === RoleCode.SUPER_ADMIN || user.status === UserStatus.INACTIVE) {
-    throw new AppError("Invalid OTP or phone number", 400, "INVALID_OTP");
+    throw new AppError("Invalid verification code or account", 400, "INVALID_OTP");
+  }
+  if (normalizedEmail && user.role !== RoleCode.OWNER) {
+    throw new AppError(
+      "Email password recovery is available for Business Owners only. Cashiers must request a new PIN from their Owner.",
+      403,
+      "FORBIDDEN"
+    );
   }
 
   if (
@@ -466,11 +601,11 @@ export async function confirmPinResetWithOtp(input: {
   });
 
   if (!challenge) {
-    throw new AppError("OTP expired or not found", 400, "INVALID_OTP");
+    throw new AppError("Verification code expired or not found", 400, "INVALID_OTP");
   }
 
   if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-    throw new AppError("Maximum OTP verification attempts exceeded", 429, "RATE_LIMITED");
+    throw new AppError("Maximum verification attempts exceeded", 429, "RATE_LIMITED");
   }
 
   const presentedHash = hashToken(input.otpCode, otpPepper);
@@ -479,10 +614,13 @@ export async function confirmPinResetWithOtp(input: {
       where: { id: challenge.id },
       data: { attempts: { increment: 1 } },
     });
-    throw new AppError("Invalid OTP code", 400, "INVALID_OTP");
+    throw new AppError("Invalid verification code", 400, "INVALID_OTP");
   }
 
-  const pinHash = await hashSecret(input.newPin);
+  const [pinHash, passwordHash] = await Promise.all([
+    input.newPin ? hashSecret(input.newPin) : Promise.resolve(undefined),
+    input.newPassword ? hashSecret(input.newPassword) : Promise.resolve(undefined),
+  ]);
 
   await prisma.$transaction(async (tx) => {
     await tx.otpChallenge.update({
@@ -493,7 +631,8 @@ export async function confirmPinResetWithOtp(input: {
     await tx.user.update({
       where: { id: user.id },
       data: {
-        pinHash,
+        ...(pinHash ? { pinHash } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
         status: UserStatus.ACTIVE,
         failedAttempts: 0,
         lockedUntil: null,
@@ -509,9 +648,14 @@ export async function confirmPinResetWithOtp(input: {
       merchantId: user.merchantId,
       actorUserId: user.id,
       actorRole: user.role,
-      action: "USER_PIN_RESET",
+      action: normalizedEmail ? "USER_EMAIL_CREDENTIALS_RESET" : "USER_PIN_RESET",
       entityType: "User",
       entityId: user.id,
+      metadata: {
+        channel: normalizedEmail ? "EMAIL" : "SMS",
+        updatedPin: Boolean(pinHash),
+        updatedPassword: Boolean(passwordHash),
+      },
     });
   });
 }

@@ -1,15 +1,13 @@
 import {
   CheckCircle2,
-  Download,
-  ExternalLink,
-  FileText,
   Headphones,
-  Smartphone,
+  FileText,
   X,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { siteConfig } from "../../config/site";
 import { useLanguage } from "../../i18n/LanguageProvider";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
 import { Button } from "../ui/Button";
 
 export type PublicModalKind =
@@ -96,101 +94,13 @@ export function PublicModals({ modal, onClose }: PublicModalsProps) {
               {t.dialogs.merchantLoginBody}
             </p>
 
-            <div className="mt-4 space-y-2.5">
-              {/* Google Play */}
-              {siteConfig.googlePlayUrl ? (
-                <a
-                  href={siteConfig.googlePlayUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#101D2C] px-4 py-3 text-white transition hover:bg-[#192c42]"
-                >
-                  <div className="flex items-center gap-3">
-                    <Smartphone className="h-5 w-5 text-[#F2A900]" />
-                    <div>
-                      <p className="text-xs font-bold">{t.dialogs.googlePlayLabel}</p>
-                      <p className="text-[11px] text-slate-300">{t.dialogs.googlePlaySub}</p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#F2A900]">
-                    {t.dialogs.storeOpenBtn}
-                    <ExternalLink className="h-3 w-3" />
-                  </span>
-                </a>
-              ) : (
-                <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C]">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
-                      <Smartphone className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold">{t.dialogs.googlePlayLabel}</p>
-                      <p className="text-[11px] text-[#64748B]">{t.dialogs.googlePlaySub}</p>
-                    </div>
-                  </div>
-                  <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
-                    {t.dialogs.storeComingSoon}
-                  </span>
-                </div>
-              )}
-
-              {/* App Store */}
-              {siteConfig.appStoreUrl ? (
-                <a
-                  href={siteConfig.appStoreUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#101D2C] px-4 py-3 text-white transition hover:bg-[#192c42]"
-                >
-                  <div className="flex items-center gap-3">
-                    <Smartphone className="h-5 w-5 text-[#F2A900]" />
-                    <div>
-                      <p className="text-xs font-bold">{t.dialogs.appStoreLabel}</p>
-                      <p className="text-[11px] text-slate-300">{t.dialogs.appStoreSub}</p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#F2A900]">
-                    {t.dialogs.storeOpenBtn}
-                    <ExternalLink className="h-3 w-3" />
-                  </span>
-                </a>
-              ) : (
-                <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C]">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
-                      <Smartphone className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold">{t.dialogs.appStoreLabel}</p>
-                      <p className="text-[11px] text-[#64748B]">{t.dialogs.appStoreSub}</p>
-                    </div>
-                  </div>
-                  <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
-                    {t.dialogs.storeComingSoon}
-                  </span>
-                </div>
-              )}
-
-              {/* Direct Android APK Download (if configured) */}
-              {siteConfig.androidDownloadUrl && (
-                <a
-                  href={siteConfig.androidDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-[#101D2C] transition hover:border-[#F2A900]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D2C] text-[#F2A900]">
-                      <Download className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold">{t.dialogs.directDownloadLabel}</p>
-                      <p className="text-[11px] text-[#64748B]">{t.dialogs.directDownloadSub}</p>
-                    </div>
-                  </div>
-                  <ExternalLink className="h-4 w-4 text-[#64748B]" />
-                </a>
-              )}
+            <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] p-4">
+              <AppStoreBadges
+                appearance="dark"
+                showStatusBadge
+                comingSoonLabel={t.dialogs.storeComingSoon}
+                className="justify-center sm:justify-start"
+              />
             </div>
 
             <p className="mt-3.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] p-3.5 text-xs leading-relaxed text-[#17202A]">

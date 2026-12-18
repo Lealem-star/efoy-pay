@@ -39,7 +39,7 @@ export function createApp() {
   app.use(express.json({ limit: "1mb" }));
   app.use(requestLogger);
 
-  app.use(env.apiPrefix, apiV1Router);
+  app.use("/api/v1", apiV1Router);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

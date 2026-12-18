@@ -2,7 +2,8 @@ import { ArrowRight, Smartphone } from "lucide-react";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { EfoyMobileScreen } from "../mobile-showcase/EfoyMobileScreens";
 import { PhoneFrame } from "../mobile-showcase/PhoneFrame";
-import { Button, LinkButton } from "../ui/Button";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
+import { LinkButton } from "../ui/Button";
 
 export function HeroSection({
   onBecomeMerchantClick,
@@ -35,20 +36,17 @@ export function HeroSection({
             {t.hero.description}
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={onBecomeMerchantClick}
-            >
-              {t.hero.primaryCta}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-
-            <LinkButton to="#mobile-pos" variant="outlineLight" size="lg">
-              {t.hero.secondaryCta}
-            </LinkButton>
+          <div className="mt-8 space-y-4">
+            <AppStoreBadges
+              appearance="light"
+              onUnavailableClick={() => onBecomeMerchantClick()}
+            />
+            <div>
+              <LinkButton to="#mobile-pos" variant="outlineLight" size="md">
+                {t.hero.secondaryCta}
+                <ArrowRight className="h-4 w-4" />
+              </LinkButton>
+            </div>
           </div>
 
           <p className="mt-7 border-t border-white/12 pt-5 text-xs font-semibold tracking-wide text-[#F2A900] sm:text-sm">

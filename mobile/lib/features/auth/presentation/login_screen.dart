@@ -149,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => OtpVerificationScreen(
-          initialPhone: _isEmailInput(raw) ? '' : raw,
+          initialEmail: _isEmailInput(raw) ? raw : '',
         ),
       ),
     );

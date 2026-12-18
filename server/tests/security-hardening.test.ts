@@ -8,18 +8,13 @@ describe("Security Hardening: Secrets, Redaction & Mass-Assignment Guardrails", 
   const app = createApp();
 
   it("fails closed when production secrets, DATABASE_URL, or CORS origins are missing or weak", () => {
-    const baseProd: EnvConfig = {
-      nodeEnv: "production",
-      port: 4000,
-      apiPrefix: "/api/v1",
+    const baseProd = {
+      nodeEnv: "production" as const,
       corsOrigins: ["https://admin.efoypay.et"],
       databaseUrl: "mysql://u:p@host:4000/db?sslaccept=strict",
-      dbSslCaPath: undefined,
       jwtAccessSecret: "a".repeat(32),
       jwtRefreshSecret: "b".repeat(32),
       otpPepper: "c".repeat(32),
-      accessTokenTtlMin: 15,
-      refreshTokenTtlDays: 14,
     };
 
     expect(() => validateProductionConfig(baseProd)).not.toThrow();

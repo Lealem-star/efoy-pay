@@ -6,6 +6,7 @@ import { createApp } from "../src/app.js";
 import { requireAuthSecrets } from "../src/config/env.js";
 import { disconnectPrisma, getPrismaClient } from "../src/config/prisma.js";
 import { RoleCode, UserStatus } from "../src/generated/prisma/enums.js";
+import { requestRecoveryCodeByEmail } from "../src/modules/auth/auth.service.js";
 import { hashSecret, hashToken } from "../src/utils/crypto.js";
 
 const runTag = crypto.randomInt(100000, 999999);
@@ -567,6 +568,58 @@ describe("Auth, RBAC, Tenant Isolation, Branch Isolation & Pricing", () => {
       newPin: "948271",
     });
     expect(replayReset.status).toBe(400);
+  });
+
+  it("supports email account recovery, fails closed without SMTP, and updates password safely", async () => {
+    const prevHost = process.env.SMTP_HOST;
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    const ownerAEmail = `ownera-${runTag}@efoypay.test`;
+    try {
+      const unconfigured = await request(app)
+        .post("/api/v1/auth/recovery/request")
+        .send({ email: ownerAEmail });
+      expect(unconfigured.status).toBe(501);
+      expect(unconfigured.body.error.code).toBe("EMAIL_NOT_CONFIGURED");
+    } finally {
+      if (prevHost !== undefined) process.env.SMTP_HOST = prevHost;
+      if (prevUser !== undefined) process.env.SMTP_USER = prevUser;
+      if (prevPass !== undefined) process.env.SMTP_PASS = prevPass;
+    }
+
+    let deliveredCode = "";
+    let deliveredTo = "";
+    await requestRecoveryCodeByEmail(ownerAEmail, async (payload) => {
+      deliveredTo = payload.to;
+      deliveredCode = payload.code;
+    });
+
+    expect(deliveredTo).toBe(ownerAEmail);
+    expect(deliveredCode).toMatch(/^\d{6}$/);
+
+    const newOwnerPassword = `RecoveredOwner!${runTag}Z`;
+    const confirmRes = await request(app)
+      .post("/api/v1/auth/recovery/confirm")
+      .send({
+        email: ownerAEmail,
+        otpCode: deliveredCode,
+        newPassword: newOwnerPassword,
+      });
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.data.reset).toBe(true);
+
+    const loginWithNewPass = await request(app).post("/api/v1/auth/login").send({
+      identifier: ownerAEmail,
+      secret: newOwnerPassword,
+      platform: "WEB",
+    });
+    expect(loginWithNewPass.status).toBe(200);
+    ownerAToken = loginWithNewPass.body.data.accessToken;
+    ownerARefresh = loginWithNewPass.body.data.refreshToken;
   });
 
   it("blocks branch deactivation abuse, manipulated pricing rules, and suspends all sessions on merchant suspension", async () => {

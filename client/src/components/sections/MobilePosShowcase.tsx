@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import {
@@ -6,7 +6,8 @@ import {
   type MobileScreenId,
 } from "../mobile-showcase/EfoyMobileScreens";
 import { PhoneFrame } from "../mobile-showcase/PhoneFrame";
-import { Button, LinkButton } from "../ui/Button";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
+import { LinkButton } from "../ui/Button";
 import { SectionHeading } from "../ui/SectionHeading";
 
 const DARK_SCREENS = new Set<MobileScreenId>([
@@ -103,16 +104,11 @@ export function MobilePosShowcase({
               ))}
             </ul>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                onClick={onBecomeMerchantClick}
-              >
-                {t.hero.primaryCta}
-                <ArrowRight className="h-4 w-4" />
-              </Button>
+            <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <AppStoreBadges
+                appearance="dark"
+                onUnavailableClick={() => onBecomeMerchantClick()}
+              />
               <LinkButton to="#app-gallery" variant="ghost" size="lg">
                 {t.appGallery.eyebrow}
               </LinkButton>

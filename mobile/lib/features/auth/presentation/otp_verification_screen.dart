@@ -5,30 +5,30 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/efoy_theme.dart';
 import '../../../core/ui/responsive.dart';
-import '../../../core/utils/phone_utils.dart';
 import '../../../state/app_controller.dart';
 import '../../shared/efoy_widgets.dart';
 
-/// SCREEN 04 — OTP Verification & Cashier PIN Setup/Reset
+/// SCREEN 04 — Business Owner Password Recovery via Email
 class OtpVerificationScreen extends StatefulWidget {
   const OtpVerificationScreen({
     super.key,
-    this.initialPhone = '',
+    this.initialEmail = '',
   });
 
-  final String initialPhone;
+  final String initialEmail;
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
-  final _phoneCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
-  final _newPinCtrl = TextEditingController();
+  final _newPasswordCtrl = TextEditingController();
 
-  bool _otpRequested = false;
-  bool _sendingOtp = false;
+  bool _obscurePassword = true;
+  bool _codeSent = false;
+  bool _sendingCode = false;
   bool _verifying = false;
   bool _completed = false;
   int _cooldownSeconds = 0;
@@ -36,18 +36,20 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   Timer? _timer;
   String? _error;
 
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   @override
   void initState() {
     super.initState();
-    _phoneCtrl.text = widget.initialPhone;
+    _emailCtrl.text = widget.initialEmail;
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
     _otpCtrl.dispose();
-    _newPinCtrl.dispose();
+    _newPasswordCtrl.dispose();
     super.dispose();
   }
 
@@ -72,21 +74,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     });
   }
 
-  Future<void> _requestOtp() async {
-    final norm = PhoneUtils.normalizeEthiopian(_phoneCtrl.text);
-    if (norm == null) {
-      setState(() => _error = 'Enter a valid Ethiopian phone number (+251 / 09 / 07)');
+  Future<void> _requestCode() async {
+    final email = _emailCtrl.text.trim().toLowerCase();
+    if (!_emailRegex.hasMatch(email)) {
+      setState(() => _error = 'Enter your registered Owner email address');
       return;
     }
 
     setState(() {
-      _sendingOtp = true;
+      _sendingCode = true;
       _error = null;
     });
     try {
-      final ttl = await context.read<AppController>().authRepo.requestPinResetOtp(norm);
+      final ttl = await context
+          .read<AppController>()
+          .authRepo
+          .requestEmailRecoveryCode(email);
       if (mounted) {
-        setState(() => _otpRequested = true);
+        setState(() => _codeSent = true);
         _startTimers(ttl);
       }
     } catch (err) {
@@ -95,23 +100,29 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _sendingOtp = false);
+        setState(() => _sendingCode = false);
       }
     }
   }
 
-  Future<void> _verifyAndSetPin() async {
-    final norm = PhoneUtils.normalizeEthiopian(_phoneCtrl.text);
-    if (norm == null) {
-      setState(() => _error = 'Enter a valid Ethiopian phone number');
+  Future<void> _verifyAndReset() async {
+    final email = _emailCtrl.text.trim().toLowerCase();
+    if (!_emailRegex.hasMatch(email)) {
+      setState(() => _error = 'Enter your registered Owner email address');
       return;
     }
     if (!RegExp(r'^\d{6}$').hasMatch(_otpCtrl.text.trim())) {
-      setState(() => _error = 'OTP code must be exactly 6 digits');
+      setState(() => _error = 'Verification code must be 6 digits');
       return;
     }
-    if (!RegExp(r'^\d{4,10}$').hasMatch(_newPinCtrl.text.trim())) {
-      setState(() => _error = 'New PIN must be 4 to 10 numeric digits');
+
+    final pass = _newPasswordCtrl.text;
+    if (pass.length < 10 ||
+        !RegExp(r'[a-z]').hasMatch(pass) ||
+        !RegExp(r'[A-Z]').hasMatch(pass) ||
+        !RegExp(r'\d').hasMatch(pass)) {
+      setState(() => _error =
+          'New password must be 10+ chars with uppercase, lowercase, and a number');
       return;
     }
 
@@ -121,11 +132,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     });
 
     try {
-      await context.read<AppController>().authRepo.resetPinWithOtp(
-        phone: norm,
-        otpCode: _otpCtrl.text.trim(),
-        newPin: _newPinCtrl.text.trim(),
-      );
+      await context.read<AppController>().authRepo.resetWithEmailCode(
+            email: email,
+            otpCode: _otpCtrl.text.trim(),
+            newPassword: pass,
+          );
       if (mounted) {
         setState(() => _completed = true);
       }
@@ -152,136 +163,145 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           child: EfoyResponsiveContainer(
             maxWidth: 500,
             child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: _completed
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const CircleAvatar(
-                          radius: 28,
-                          backgroundColor: EfoyColors.emeraldSoft,
-                          child: Icon(Icons.verified_user, color: EfoyColors.emerald, size: 30),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'POS PIN Updated Successfully',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: EfoyColors.navy,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: _completed
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const CircleAvatar(
+                            radius: 28,
+                            backgroundColor: EfoyColors.emeraldSoft,
+                            child: Icon(Icons.verified_user,
+                                color: EfoyColors.emerald, size: 30),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'You can now return to the login screen and sign in with your phone number and new PIN.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: EfoyColors.textSecondary),
-                        ),
-                        const SizedBox(height: 20),
-                        EfoyPrimaryButton(
-                          label: s.t('back_to_login'),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          s.t('otp_subtitle'),
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: EfoyColors.textSecondary,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        if (_error != null) ...[
-                          EfoyErrorBanner(message: _error!),
                           const SizedBox(height: 16),
-                        ],
-                        TextField(
-                          controller: _phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          enabled: !_otpRequested,
-                          decoration: InputDecoration(
-                            labelText: s.t('phone_number'),
-                            hintText: '0911223344',
-                            prefixIcon: const Icon(Icons.phone_outlined),
+                          const Text(
+                            'Password Updated Successfully',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: EfoyColors.navy,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        if (!_otpRequested)
+                          const SizedBox(height: 8),
+                          const Text(
+                            'You can now return to the login screen and sign in with your new password.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: EfoyColors.textSecondary),
+                          ),
+                          const SizedBox(height: 20),
                           EfoyPrimaryButton(
-                            label: s.t('send_otp'),
-                            loading: _sendingOtp,
-                            onPressed: _requestOtp,
-                          )
-                        else ...[
-                          if (_expirySeconds == 0)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 14),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: EfoyColors.warningSoft,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Text(
-                                'OTP window expired. Request a fresh verification code.',
-                                style: TextStyle(
-                                  color: EfoyColors.warning,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                          TextField(
-                            controller: _otpCtrl,
-                            keyboardType: TextInputType.number,
-                            maxLength: 6,
-                            decoration: InputDecoration(
-                              labelText: s.t('otp_code'),
-                              prefixIcon: const Icon(Icons.sms_outlined),
-                              helperText: _expirySeconds > 0
-                                  ? 'Expires in ${_expirySeconds}s'
-                                  : 'Expired',
+                            label: s.t('back_to_login'),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            s.t('otp_subtitle'),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: EfoyColors.textSecondary,
+                              height: 1.4,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 18),
+                          if (_error != null) ...[
+                            EfoyErrorBanner(message: _error!),
+                            const SizedBox(height: 16),
+                          ],
                           TextField(
-                            controller: _newPinCtrl,
-                            keyboardType: TextInputType.number,
-                            obscureText: true,
-                            maxLength: 10,
-                            decoration: InputDecoration(
-                              labelText: s.t('new_pin'),
-                              prefixIcon: const Icon(Icons.pin_outlined),
+                            controller: _emailCtrl,
+                            keyboardType: TextInputType.emailAddress,
+                            enabled: !_codeSent,
+                            decoration: const InputDecoration(
+                              labelText: 'Registered Owner Email',
+                              hintText: 'owner@business.et',
+                              prefixIcon: Icon(Icons.email_outlined),
                             ),
                           ),
                           const SizedBox(height: 14),
-                          EfoyPrimaryButton(
-                            label: s.t('verify_reset'),
-                            loading: _verifying,
-                            onPressed: _verifyAndSetPin,
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton(
-                            onPressed: _cooldownSeconds > 0 || _sendingOtp
-                                ? null
-                                : _requestOtp,
-                            child: Text(
-                              _cooldownSeconds > 0
-                                  ? '${s.t('resend_otp')} (${_cooldownSeconds}s)'
-                                  : s.t('resend_otp'),
+                          if (!_codeSent)
+                            EfoyPrimaryButton(
+                              label: s.t('send_otp'),
+                              loading: _sendingCode,
+                              onPressed: _requestCode,
+                            )
+                          else ...[
+                            if (_expirySeconds == 0)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 14),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: EfoyColors.warningSoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text(
+                                  'Verification code expired. Request a new code.',
+                                  style: TextStyle(
+                                    color: EfoyColors.warning,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                            TextField(
+                              controller: _otpCtrl,
+                              keyboardType: TextInputType.number,
+                              maxLength: 6,
+                              decoration: InputDecoration(
+                                labelText: s.t('otp_code'),
+                                prefixIcon:
+                                    const Icon(Icons.mark_email_read_outlined),
+                                helperText: _expirySeconds > 0
+                                    ? 'Expires in ${_expirySeconds}s'
+                                    : 'Expired',
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _newPasswordCtrl,
+                              obscureText: _obscurePassword,
+                              decoration: InputDecoration(
+                                labelText: 'New Password (min 10 chars)',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(() =>
+                                      _obscurePassword = !_obscurePassword),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            EfoyPrimaryButton(
+                              label: s.t('verify_reset'),
+                              loading: _verifying,
+                              onPressed: _verifyAndReset,
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton(
+                              onPressed: _cooldownSeconds > 0 || _sendingCode
+                                  ? null
+                                  : _requestCode,
+                              child: Text(
+                                _cooldownSeconds > 0
+                                    ? '${s.t('resend_otp')} (${_cooldownSeconds}s)'
+                                    : s.t('resend_otp'),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+              ),
             ),
-          ),
           ),
         ),
       ),

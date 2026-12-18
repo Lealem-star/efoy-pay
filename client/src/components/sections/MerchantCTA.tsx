@@ -1,6 +1,5 @@
-import { ArrowRight } from "lucide-react";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { Button } from "../ui/Button";
+import { AppStoreBadges } from "../ui/AppStoreBadges";
 
 export function MerchantCTA({
   onBecomeMerchantClick,
@@ -24,21 +23,16 @@ export function MerchantCTA({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3.5">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={onBecomeMerchantClick}
-            >
-              {t.cta.primary}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+          <div className="flex flex-col items-start gap-3.5 sm:items-end">
+            <AppStoreBadges
+              appearance="light"
+              onUnavailableClick={() => onBecomeMerchantClick()}
+            />
 
             <button
               type="button"
               onClick={onContactClick}
-              className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               {t.cta.secondary}
             </button>

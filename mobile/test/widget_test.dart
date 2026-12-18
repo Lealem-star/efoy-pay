@@ -755,11 +755,11 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
-    // Step 2 shows masked phone, Login With Fingerprint, Log in with another option, Forgot your PIN?
+    // Step 2 shows masked phone, Login With Fingerprint, Log in with another option, Forgot Password?
     expect(find.text('+25191****44'), findsOneWidget);
     expect(find.text('Login With Fingerprint'), findsOneWidget);
     expect(find.text('Log in with another option'), findsOneWidget);
-    expect(find.text('Forgot your PIN?'), findsOneWidget);
+    expect(find.text('Forgot Password?'), findsOneWidget);
 
     bioService.shouldSucceed = true;
     await tester.tap(find.text('Login With Fingerprint'));
@@ -1696,5 +1696,74 @@ void main() {
     expect(find.textContaining('Settings'), findsOneWidget);
     expect(find.text('Change My PIN'), findsOneWidget);
     expect(find.text('Logout'), findsOneWidget);
+  });
+
+  testWidgets('Forgot Password resets Owner credentials by email directly without PIN toggle',
+      (tester) async {
+    final storage = InMemorySessionStorage();
+    String? requestedEmail;
+    Map<String, dynamic>? confirmedBody;
+
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/auth/recovery/request') && request.method == 'POST') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requestedEmail = body['email'] as String?;
+        return _jsonOk({'sent': true, 'expiresInSeconds': 300});
+      }
+      if (path.endsWith('/auth/recovery/confirm') && request.method == 'POST') {
+        confirmedBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return _jsonOk({'reset': true});
+      }
+      return http.Response('{}', 404);
+    });
+
+    final controller = AppController(
+      storage: storage,
+      apiClient: ApiClient(
+        storage: storage,
+        httpClient: mockHttp,
+        baseUrl: AppConfig.apiBaseUrl,
+      ),
+      biometricService: StubBiometricAuthService(),
+      biometricStorage: InMemoryBiometricPreferenceStorage(),
+    );
+    await controller.initialize();
+
+    await tester.pumpWidget(EfoyPayApp(controller: controller, autoInitialize: false));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, 'owner@zema.et');
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Forgot Password?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset Password by Email'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Registered Owner Email'), findsOneWidget);
+
+    await tester.tap(find.text('Send Code to Email'));
+    await tester.pumpAndSettle();
+
+    expect(requestedEmail, 'owner@zema.et');
+    expect(find.text('6-Digit Email Code'), findsOneWidget);
+    expect(find.text('New PIN'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, '6-Digit Email Code'),
+      '482910',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'New Password (min 10 chars)'),
+      'NewOwnerPass123!',
+    );
+    await tester.tap(find.text('Verify & Reset Password'));
+    await tester.pumpAndSettle();
+
+    expect(confirmedBody?['email'], 'owner@zema.et');
+    expect(confirmedBody?['otpCode'], '482910');
+    expect(confirmedBody?['newPassword'], 'NewOwnerPass123!');
+    expect(find.text('Password Updated Successfully'), findsOneWidget);
   });
 }
